@@ -158,6 +158,25 @@ main { padding-top: 18px; padding-bottom: 80px; }
                font-size: 14px; font-weight: 600; padding: 2px 0; cursor: pointer; }
 .desc { white-space: pre-line; font-size: 14px; max-height: 360px; overflow: auto; border-left: 3px solid var(--line); padding-left: 10px; }
 .desc-none { margin: 0; color: var(--muted); font-size: 13px; }
+/* Replies to the application, read from your mailbox (replies.py): a line each, its text when opened. */
+.replies { display: grid; gap: 4px; }
+.reply { border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.reply[open] { border-color: var(--muted); }
+.reply > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+                   gap: 0 6px; align-items: baseline; padding: 5px 8px; }
+.reply > summary::-webkit-details-marker { display: none; }
+.reply .chip { font-weight: 600; }
+.reply .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply .on-day { color: var(--muted); white-space: nowrap; }
+.reply .subject { grid-column: 1 / -1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply.fresh .who { font-weight: 700; }
+.reply.fresh .on-day::before { content: "● "; color: var(--accent); }
+.reply .said { margin: 0 8px; padding-left: 10px; border-left: 3px solid var(--line); white-space: pre-line;
+               overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+.reply .said.none { color: var(--muted); }
+.reply .found { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 8px 8px; color: var(--muted); font-size: 12px; }
+.reply .found a { color: var(--accent); font-weight: 600; }
+.reply .found .linkish { font-size: 12px; margin-left: auto; }
 .actions { position: relative; display: flex; gap: 6px; margin-top: auto; padding-top: 8px; flex-wrap: wrap; }
 .actions .btn.ghost { padding-inline: 8px; }
 .split { display: inline-flex; }
@@ -329,7 +348,7 @@ function normalize(d) {
     l.images ??= []; l.codes ??= []; l.flags ??= []; l.notes ??= []; l.reasons ??= [];
     l.gone ??= null; l.gone_at ??= null; l.status_if_back ??= null; l.hide_at ??= null; l.applied_at ??= null;
     l.geo ??= null; l.locality ??= null; l.applied_by ??= null; l.applying ??= null; l.ads ??= [];
-    l.stage ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= [];
+    l.stage ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= []; l.replies ??= [];
     if (l.status === "saved") l.status = "applied";  // Applied was called Saved
     if (l.status_if_back === "saved") l.status_if_back = "applied";
   }
@@ -340,6 +359,7 @@ const BUILD = data.build;           // the ui.html this page was made from (see 
 let byKey = new Map();
 const photoAt = new Map();          // listing key -> photo shown on its card
 const openDesc = new Set();         // listing keys with the description open
+const openReplies = new Set();      // replies (their ids) opened to read
 const SORTS = {
   score: (a, b) => b.score - a.score || b.posted.localeCompare(a.posted),
   newest: (a, b) => b.posted.localeCompare(a.posted),
@@ -636,6 +656,36 @@ function stagePicker(l) {
          STAGES.map(([v, t]) => `<option value="${v}"${(l.stage ?? "") === v ? " selected" : ""}>${t}</option>`).join("") + `</select>`;
 }
 
+// The landlords' replies (replies.py), newest first: what each says, who from and when; opened, its own words (not what
+// it quotes), the mail in Gmail, how homefind knew it's this flat, and Not this flat (the stage goes back).
+const REPLY_KINDS = { viewing: ["📅 Viewing", "pro"], turned_down: ["✗ Turned down", "con"], asks: ["✍ Wants something", "warn"],
+                      reply: ["↩ Reply", ""], auto: ["Automatic", ""] };
+const REPLY_TIPS = {
+  viewing: "An invitation to a viewing, a day for one, or a time to book",
+  turned_down: "The flat's gone to someone else, or they won't take your application further",
+  asks: "They want something from you: papers (Selbstauskunft, payslips, ...), a form, or to sign up somewhere",
+  reply: "An answer that's none of the others",
+  auto: "Sent by a machine (\"Ihre Anfrage ist eingegangen\"): it doesn't count as an answer",
+};
+function replyList(l) {
+  if (!l.replies.length) return "";
+  return `<div class="replies">${l.replies.map((r) => {
+    const [label, cls] = REPLY_KINDS[r.kind] || [r.kind, ""];
+    const who = r.sender.replace(/\s*<[^>]*>$/, "") || r.sender;
+    const fresh = prevSeen && r.read_at > prevSeen;
+    const auto = r.automatic && r.kind !== "auto" ? " (automatic: not counted as an answer)" : "";
+    return `<details class="reply${fresh ? " fresh" : ""}" data-id="${esc(r.id)}"${openReplies.has(r.id) ? " open" : ""}>` +
+      `<summary><span class="chip ${cls}" title="${esc(REPLY_TIPS[r.kind] + auto)}">${esc(label)}</span>` +
+      `<span class="who" title="${esc(r.sender)}">${esc(who)}</span><span class="on-day" title="${esc(when(r.at))}">${esc(day(r.at))}</span>` +
+      `<span class="subject">${esc(r.subject || "(no subject)")}</span></summary>` +
+      `<p class="said${r.text ? "" : " none"}">${esc(r.text || "No text of its own: open it in Gmail.")}</p>` +
+      `<p class="found">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Open in Gmail ↗</a>` : ""}` +
+      `<span>Found by: ${esc(r.why.join(" · "))}</span>` +
+      `<button class="linkish" data-act="not-this-flat" data-id="${esc(r.id)}" title="Takes it off this card, and puts the ` +
+      `stage back if this reply moved it">Not this flat</button></p></details>`;
+  }).join("")}</div>`;
+}
+
 // The PDFs the ad links to (ImmoScout24's floor plans, ...): kept copies on ones you applied to (see keep.py).
 const docs = (l) => l.documents.length ? `<p class="docs">📄 ${l.documents.map((d) =>
   `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.label.replace(/\.pdf$/i, "") || "PDF")}</a>`).join(" · ")}</p>` : "";
@@ -681,6 +731,7 @@ function card(l) {
       ${l.ok ? "" : `<p class="reasons" title="${esc(l.reasons.join("; "))}">✗ ${esc(l.reasons.map(shortReason).join(" · "))}</p>`}
       ${notes ? `<div class="notes">${notes}</div>` : ""}
       ${docs(l)}
+      ${replyList(l)}
       ${desc}
       ${applyNote(l)}
       <div class="actions">
@@ -841,6 +892,25 @@ async function setStatus(key, status, appliedAt = stamp()) {
   }
 }
 
+// Not this flat, on a reply: off the card, and the stage back where it was if the reply moved it (the server says
+// where: the next poll brings it). Undo puts it back.
+async function notThisFlat(key, id, dismissed = true) {
+  const before = byKey.get(key)?.replies;
+  if (dismissed) {
+    put(key, { replies: before.filter((r) => r.id !== id) });
+    refresh();
+  }
+  try {
+    await post("/api/reply", { key, id, dismissed });
+    if (dismissed) toast("Taken off this card.", () => notThisFlat(key, id, false));
+  } catch (e) {
+    put(key, { replies: before });
+    refresh();
+    toast(`Couldn't do that: ${e.message}`);
+  }
+  poll();
+}
+
 async function setStage(key, stage) {
   const before = byKey.get(key).stage;
   put(key, { stage });
@@ -915,11 +985,20 @@ function renderStatus() {
     warn.textContent = `⚠ ${paused.map((s) => sourceName(s.name)).join(", ")} blocked us, paused until ` +
                        clock(Math.max(...paused.map((s) => s.paused_until)));
   }
-  $("sub").replaceChildren(text, ...(warn.textContent ? [" · ", warn] : []));
+  const mail = data.mail;  // reading the landlords' replies (replies.py); null when it's off
+  const mailWarn = document.createElement("span");
+  mailWarn.className = "warn";
+  if (reachable && mail?.problem) {
+    mailWarn.textContent = "⚠ Can't read your mailbox for replies";
+    mailWarn.title = mail.problem;
+  }
+  $("sub").replaceChildren(text, ...[warn, mailWarn].filter((w) => w.textContent).flatMap((w) => [" · ", w]));
   $("sub").classList.toggle("bad", !reachable);
   $("sub").title = sources.map((s) => `${sourceName(s.name)}: ` +
     (s.paused_until ? `paused until ${clock(s.paused_until)} (the site blocked us)` : s.last ? `checked ${ago(s.last)}` : "not checked yet") +
-    `, ${every(s.every)}`).join("\n");
+    `, ${every(s.every)}`).join("\n") +
+    (mail ? `\nYour mailbox, for replies: ${mail.checked ? `read ${ago(mail.checked)}` : "not read yet"}` +
+            (mail.problem ? ` (${mail.problem})` : "") : "");
   const btn = $("check");
   btn.hidden = !loop;
   btn.disabled = !reachable || checkAsked || !!loop?.asked || !!(loop?.running && loop.forced);
@@ -1269,6 +1348,7 @@ $("grid").addEventListener("click", (e) => {
   else if (act === "zoom") openViewer(l, photoAt.get(l.key) || 0);
   else if (act === "apply") setStatus(l.key, l.status === "applied" ? null : "applied", l.applied_at || undefined);  // from Hidden: keeps its date
   else if (act === "cancel-apply") cancelApplying(l.key);
+  else if (act === "not-this-flat") notThisFlat(l.key, el.dataset.id);
   else if (act === "fill" && el.dataset.how) {  // without: it only opens the ad
     if (data.apply.problem) { e.preventDefault(); toast(`Can't apply: ${data.apply.problem}.`); } else applying(l.key, el.dataset.how);
   }
@@ -1290,6 +1370,10 @@ $("grid").addEventListener("click", (e) => {
     el.setAttribute("aria-expanded", String(el.getAttribute("aria-expanded") !== "true"));
   }
 });
+$("grid").addEventListener("toggle", (e) => {  // a reply opened or closed: it stays that way when the cards are redrawn
+  const id = e.target.classList?.contains("reply") && e.target.dataset.id;
+  if (id) e.target.open ? openReplies.add(id) : openReplies.delete(id);
+}, true);
 for (const type of ["mouseover", "focusin"]) {
   $("grid").addEventListener(type, (e) => { const b = e.target.closest?.(".loc-btn"); if (b) fillMap(b); });
 }

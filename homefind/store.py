@@ -34,7 +34,31 @@ CREATE TABLE IF NOT EXISTS places (q TEXT PRIMARY KEY, lat REAL, lon REAL, preci
 CREATE TABLE IF NOT EXISTS trips (q TEXT PRIMARY KEY, minutes INTEGER, how TEXT, at TEXT);
 -- The best internet at an address or spot (see broadband.py), as JSON; 'null' for an address Check24 doesn't know.
 CREATE TABLE IF NOT EXISTS broadband (q TEXT PRIMARY KEY, data TEXT, at TEXT);
+-- Mail about a flat you applied to (see replies.py), by its Message-ID. `key` is the ad it was matched to
+-- (any of the flat's), `why` how (JSON), stage_set what it moved the flat's stage to, from stage_before;
+-- automatic: a machine sent it (an auto-reply, a no-reply address).
+CREATE TABLE IF NOT EXISTS replies (
+    id           TEXT PRIMARY KEY,
+    key          TEXT NOT NULL,
+    at           TEXT NOT NULL,
+    read_at      TEXT NOT NULL,
+    sender       TEXT,
+    subject      TEXT,
+    kind         TEXT NOT NULL,
+    text         TEXT,
+    link         TEXT,
+    thread       TEXT,
+    why          TEXT,
+    stage_before TEXT,
+    stage_set    TEXT,
+    automatic    INTEGER NOT NULL DEFAULT 0,
+    dismissed    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS replies_key ON replies (key);
 """
+
+REPLY = ("id", "key", "at", "read_at", "sender", "subject", "kind", "text", "link", "thread", "why", "stage_before",
+         "stage_set", "automatic", "dismissed")
 
 
 APPLIED_OFFLINE_DAYS = 2  # an ad you applied to that's taken offline stays on Applied this long, then moves to Hidden
@@ -251,6 +275,36 @@ class Store:
     def save_broadband(self, q: str, data: dict | None) -> None:
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO broadband VALUES (?, ?, ?)", (q, json.dumps(data, ensure_ascii=False), stamp()))
+
+    def add_reply(self, reply: dict) -> bool:
+        """Keeps a mail about a flat (REPLY's fields; `why` a list); False if it was kept before."""
+        row = {**{k: None for k in REPLY}, "automatic": 0, "dismissed": 0, **reply}
+        row["why"] = json.dumps(row["why"] or [], ensure_ascii=False)
+        with self.db:
+            return self.db.execute(f"INSERT OR IGNORE INTO replies ({', '.join(REPLY)}) VALUES ({', '.join('?' * len(REPLY))})",
+                                   [row[k] for k in REPLY]).rowcount == 1
+
+    def replies(self) -> dict[str, list[dict]]:
+        """Every kept mail, dismissed ones included, by the ad it was matched to, oldest first."""
+        out: dict[str, list[dict]] = {}
+        for values in self.db.execute(f"SELECT {', '.join(REPLY)} FROM replies ORDER BY at, rowid"):
+            r = dict(zip(REPLY, values))
+            r["why"] = json.loads(r["why"] or "[]")
+            out.setdefault(r["key"], []).append(r)
+        return out
+
+    def reply(self, id: str) -> dict | None:
+        found = self.db.execute(f"SELECT {', '.join(REPLY)} FROM replies WHERE id = ?", (id,)).fetchone()
+        return found and {**dict(zip(REPLY, found)), "why": json.loads(found[REPLY.index("why")] or "[]")}
+
+    def dismiss_reply(self, id: str, dismissed: bool) -> bool:
+        with self.db:
+            return self.db.execute("UPDATE replies SET dismissed = ? WHERE id = ?", (int(dismissed), id)).rowcount == 1
+
+    def reply_threads(self) -> dict[str, str]:
+        """Mail thread -> the ad a mail in it was matched to (dismissed ones don't count)."""
+        return {t: k for t, k in self.db.execute("SELECT thread, key FROM replies WHERE thread IS NOT NULL AND dismissed = 0"
+                                                 " ORDER BY at")}
 
     def meta_get(self, k: str) -> str | None:
         row = self.db.execute("SELECT v FROM meta WHERE k = ?", (k,)).fetchone()

@@ -1,0 +1,662 @@
+"""Replies to your applications, read from your mailbox.
+
+Landlords answer by e-mail, or through the portal, which tells you so by e-mail. With --loop,
+homefind reads the mail that came in since it last looked, every `every_minutes`, over IMAP
+([replies] in config.local.toml: Gmail, with an app password). Read-only: nothing gets marked
+read, moved or deleted. The first look goes back to your first application (at most `days_back`
+days); then it carries on from the last mail it saw.
+
+A mail is about a flat you applied to (web.flats) when it names it (_evidence): the ad's number,
+as in its link; its street and house number; or its title. Or the landlord's name is the sender's
+and that's the only flat of theirs you applied to lately, or it's in the thread of an earlier
+reply about the flat. Either way it came after you applied. A mail naming several flats is a list
+of ads, not a reply; a portal's mail only counts when it tells you of a message (not its search
+alerts or its copy of yours: PORTAL_NEWS, PORTAL_OTHER).
+
+What it says (KINDS, from its own words: not the ones it quotes, nor your message) is a viewing,
+a no, something they want from you, or else a plain reply; or an automatic one ("Ihre Anfrage ist
+eingegangen"), which is kept but doesn't count as an answer. It moves the flat's stage on
+(STAGE_OF), never back and never to Got it: that one's yours to set. A reply you say isn't about
+the flat (on its card) puts the stage back where it was.
+"""
+
+from __future__ import annotations
+
+import email
+import email.policy
+import email.utils
+import hashlib
+import imaplib
+import json
+import logging
+import re
+import socket
+import ssl
+import threading
+import time
+import unicodedata
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from urllib.parse import quote, unquote
+
+from . import apply
+from .notify import Notifier, headline
+from .rules import street_key
+from .store import Row, Store
+from .util import stamp, street_of, text as html_text
+
+log = logging.getLogger("homefind")
+
+KINDS = ("viewing", "turned_down", "asks", "reply", "auto")
+STAGE_OF = {"viewing": "viewing", "turned_down": "turned_down", "asks": "replied", "reply": "replied"}  # auto: none
+RANK = {None: 0, "replied": 1, "viewing": 2, "turned_down": 3, "got_it": 4}  # a stage only moves up this
+PUSHED = {"viewing": "📅 Viewing", "turned_down": "✗ Turned down", "asks": "✍ They want something", "reply": "↩ Reply"}
+MATCH = 60             # points a mail needs to be about a flat (see _evidence)
+LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads
+EARLY = timedelta(minutes=10)     # a mail this long before you applied can still be about it (clocks differ)
+LATE = timedelta(days=120)        # ... and this long after
+LANDLORD = timedelta(days=45)     # "the only flat of theirs you applied to lately": in this long before the mail
+COPY = timedelta(hours=1)         # a portal's mail with your message in it this soon after you applied: its copy
+PUSH_HOURS = 2         # a reply already older than this when it's read (the PC was off) isn't pushed
+START_SECONDS = 20     # after homefind starts, before the first look
+BATCH = 100            # mails whose headers are fetched in one go
+MAX_SIZE = 15_000_000  # bigger mails (attachments) are read by their headers only
+TEXT_CHARS = 4000      # of a reply's own words, kept for its card
+
+PORTAL = re.compile(r"[@.](immobilienscout24|is24|immowelt|immonet|kleinanzeigen|ebay-kleinanzeigen|wg-gesucht|"
+                    r"inberlinwohnen)\.de$", re.I)
+# A portal's mail is news when its subject says it's a message (or about a viewing), and not one of its own.
+PORTAL_NEWS = re.compile(r"nachricht|antwort|geantwortet|gemeldet|message|repl(y|ied)|besichtigung|termin|einladung|"
+                         r"absage|zusage", re.I)
+PORTAL_OTHER = re.compile(r"(wurde|wurden|ist) (erfolgreich )?(gesendet|versendet|verschickt|übermittelt|zugestellt)|"
+                          r"\bkopie\b|bestätigung (deiner|ihrer|der)|(was|has been) sent|(deine|ihre|your) (nachricht|anfrage|message) (an|to)\b|"
+                          r"neue (angebote|objekte|inserate|"
+                          r"anzeigen|treffer|immobilien)|suchauftrag|suchagent|newsletter|gespeicherte suche", re.I)
+# Gmail's search, for the first look: mail with one of these words (and the rest, as it comes in).
+WORDS = ("wohnung", "wohnungen", "besichtigung", "besichtigungstermin", "anfrage", "mietanfrage", "interesse",
+         "mietinteressent", "mietinteressenten", "objekt", "mietobjekt", "termin", "miete", "mietvertrag", "vermietung",
+         "vermieter", "unterlagen", "selbstauskunft", "absage", "expose", "immobilienscout24", "immowelt", "kleinanzeigen",
+         "wg-gesucht", "apartment", "flat", "viewing", "rental", "landlord")
+NOREPLY = re.compile(r"^(no-?reply|do-?not-?reply|donotreply|noreply|notifications?|mailer|system|automat)", re.I)
+# Words in a landlord's name that say nothing about which landlord it is.
+STOP = set("""gmbh mbh co kg ag se ohg gbr ek e k und the of immobilien immobilie immobiliengesellschaft immobilienmanagement
+immobilienvertrieb hausverwaltung hausverwaltungsgesellschaft haeuserverwaltung verwaltung verwaltungsgesellschaft
+management property properties group germany deutschland berlin herr frau dr dipl kfm c o nachf real estate service
+kundenservice grundstuecksgesellschaft gesellschaft mit beschraenkter haftung wohnungsbau aktiengesellschaft inseriert
+auf net de com vermieter vermietung consulting company partner holding invest deutsche wohnen wohnungen gmail gmx web
+outlook hotmail yahoo googlemail icloud mail email info noreply no reply kontakt team""".split())
+
+DAY = r"\b\d{1,2}\.\s?\d{1,2}\.(\d{2,4})?|\b\d{1,2}\.\s?(januar|februar|märz|april|mai|juni|juli|august|september|" \
+      r"oktober|november|dezember)\b|\b\d{1,2}[:.]\d{2}\s?uhr|\b\d{1,2}\s?uhr\b|\b(montag|dienstag|mittwoch|donnerstag|" \
+      r"freitag|samstag|sonntag|morgen|übermorgen)\b|\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b(monday|tuesday|wednesday|" \
+      r"thursday|friday|saturday|sunday|tomorrow)\b"
+W = r"(?:\S+\s+)"  # a word, in "up to n words between"
+SAYS = {
+    # turned down: the flat's gone to someone else, or they won't take it further
+    "turned_down": re.compile(
+        rf"(anderweitig|bereits|schon|inzwischen|mittlerweile)\s+{W}{{0,2}}(vergeben|vermietet|reserviert)|"
+        rf"nicht mehr (verfügbar|frei|zu vermieten|vakant|zur verfügung)|"
+        rf"(für|zugunsten)\s+{W}{{0,3}}(bewerber|interessent|mieter|mietinteressent|kandidat)\w*\s+{W}{{0,2}}entschieden|"
+        rf"(leider|müssen|muss)\s+{W}{{0,5}}(absage|absagen)|absage (für|zu|bezüglich|auf)\b|"
+        rf"nicht (weiter )?berücksichtig|kein\w*\s+{W}{{0,2}}(besichtigungs)?termin\w*\s+{W}{{0,3}}(an)?bieten|"
+        rf"(vermietung|vergabe|auswahl) (ist |wurde )?(bereits )?abgeschlossen|"
+        rf"no longer available|already (been )?(rented|let|taken)|decided (to go )?(with|for) (another|other|a different)|"
+        rf"unfortunately,? (we|i) (can ?not|cannot|won't|are unable|have to decline)", re.I),
+    # a viewing: an invitation, a day for it, or a time to book
+    "viewing": re.compile(
+        rf"(lade|laden|möchte|möchten|dürfen)\s+{W}{{0,4}}(zu|zur|zu einer)\s+{W}{{0,2}}besichtigung|"
+        rf"einladung\s+{W}{{0,2}}(zu|zur)\s+{W}{{0,2}}besichtigung|besichtigungseinladung|"
+        rf"besichtigung\w*:?\s+{W}{{0,6}}(am|um|findet|statt)\b|"
+        rf"termin\w*\s+{W}{{0,3}}(zur|für die|für eine)\s+besichtigung|"
+        rf"(wohnung|räume|objekt|ihnen|dir)\s+{W}{{0,3}}(gerne?\s+)?(zeigen|besichtigen|ansehen|anschauen)|"
+        rf"\b(zeige|zeigen)\b[^.\n]{{0,40}}\b(wohnung|räume|objekt)|"
+        rf"termin\w*\s+{W}{{0,3}}(buchen|auswählen|wählen|vereinbaren|aussuchen)|"
+        rf"(invite|invitation)\s+{W}{{0,3}}viewing|viewing (appointment|on|at|slot)|(schedule|book|arrange) a (viewing|slot)",
+        re.I),
+    # they want something from you: papers, a form, to sign up somewhere
+    "asks": re.compile(
+        r"selbstauskunft|schufa|bonität|gehalts(nachweis|abrechnung|bescheinigung)|einkommensnachweis|lohnabrechnung|"
+        r"verdienstbescheinigung|unterlagen|nachweise|ausweiskopie|mietschuldenfreiheit|vormieterbescheinigung|"
+        r"(?<!kontakt)(?<!widerrufs)formular|fragebogen|interessentenbogen|bewerberbogen|registrier|vervollständig|"
+        r"hochladen|ausfüllen|füllen sie|bestätigen sie|bitte bestätige|proof of income|payslips|"
+        r"\b(send|upload|provide|submit)\s+(\S+\s+){0,3}documents|fill (in|out)|questionnaire|\bplease register|"
+        r"\bregister (now|here|for|on|at|with)\b", re.I),
+}
+WHEN = rf"(?<!vom )(?<!from )(?<!seit )(?:{DAY})"  # not "Ihre Anfrage vom 12.11."
+SEE = r"besichtigung\w*|besichtigen|\bzeigen?\b|ansehen|anschauen|anzusehen|anzuschauen|vorbeikommen|viewing"
+NEAR_DAY = re.compile(rf"({SEE})[^\n]{{0,120}}?{WHEN}|{WHEN}[^\n]{{0,120}}?({SEE})", re.I)
+# A sentence that only says what might happen ("sobald ein Termin feststeht, melden wir uns") says nothing yet.
+MAYBE = re.compile(r"\b(sobald|falls|wenn|ob) (wir|ein|eine|einer|der|die|das|sich|es)\b|\bmelden (wir|uns)\b|"
+                   r"\bwerden (wir )?(uns|ihnen|dir)\b|in kürze|zeitnah|\b(if|once|as soon as) (we|a|the|it)\b|"
+                   r"\bwill (contact|get back)|\bget back to you", re.I)
+AUTOMATIC = re.compile(
+    r"automatisch (generiert|erstellt|versendet|verschickt)|automatische (antwort|nachricht|e-?mail|benachrichtigung|"
+    r"eingangsbestätigung)|auto-?reply|eingangsbestätigung|(anfrage|nachricht|bewerbung|e-?mail|interesse)\s+(ist |wurde )?"
+    r"(bei uns |gut |erfolgreich )?(eingegangen|erhalten|angekommen)|(haben|habe) (ihre|deine) (\S+ )?(anfrage|nachricht|"
+    r"bewerbung|e-?mail) (\S+ )?erhalten|automated (message|reply|e-?mail)|we (have )?received your|do not reply|"
+    r"nicht auf diese (e-?mail|nachricht) antworten", re.I)
+QUOTE = re.compile(r"^\s*(am\s.{4,140}\sschrieb\b|on\s.{4,140}\swrote\b|-{2,}\s*(ursprüngliche nachricht|original message|"
+                   r"weitergeleitete nachricht|forwarded message)|_{8,}\s*$)", re.I)
+HEADER_LINE = re.compile(r"\s*(gesendet|sent|datum|date|an|to|betreff|subject|cc):", re.I)
+HTML_QUOTE = re.compile(r'<div[^>]+class="[^"]*gmail_quote|<blockquote|<div[^>]+id="(appendonsend|divRplyFwdMsg)"|'
+                        r'<hr[^>]+id="stopSpelling"', re.I)
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+def enabled(cfg: dict) -> bool:
+    c = cfg.get("replies") or {}
+    return bool(str(c.get("user") or "").strip() and str(c.get("password") or "").strip())
+
+
+def _fold(s: str) -> str:
+    """Lower case, no accents or punctuation: "Schöne 2-Zi.-Wohnung!" -> "schoene 2 zi wohnung"."""
+    s = s.lower().replace("ß", "ss").replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+
+
+def _words(s: str | None) -> set[str]:
+    return {w for w in _fold(s or "").split() if len(w) >= 4 and w not in STOP and not w.isdigit()}
+
+
+def _landlord(name: str | None) -> set[str]:
+    """The words a mail from them would have: a company's telling ones, a person's surname ("Herr Heinz-Dieter
+    Scheid": scheid, not dieter)."""
+    if re.match(r"\s*(herr|frau)\b", name or "", re.I):
+        return _words((name or "").split()[-1])
+    return _words(name)
+
+
+@dataclass
+class Flat:
+    """A flat you applied to (web.flats' group of ads), as replies.py looks for it in a mail."""
+    rows: list[Row]
+    since: datetime                  # when you applied (else when it was first seen)
+    ids: list[str] = field(default_factory=list)       # its ads' numbers
+    places: list[tuple[str, str | None]] = field(default_factory=list)  # (street, house number), spelling-proof
+    titles: list[str] = field(default_factory=list)    # folded
+    landlord: set[str] = field(default_factory=set)    # the telling words of the landlord's name
+
+    @property
+    def keys(self) -> list[str]:
+        return [r.listing.key for r in self.rows]
+
+
+def _flat(rows: list[Row]) -> Flat:
+    dates = [r.applied_at for r in rows if r.applied_at] or [min(r.first_seen for r in rows)]
+    f = Flat(rows, datetime.fromisoformat(min(dates)))
+    for r in rows:
+        listing = r.listing
+        if len(listing.id) >= 6:
+            f.ids.append(listing.id)
+        street = street_of(listing.address)
+        if street:
+            m = re.match(r"(.+?)\s+0*([1-9]\d{0,3})\s*([a-z]\b)?", street_key(street))  # "...strasse 0": no number
+            place = (m.group(1), m.group(2)) if m else (re.sub(r"\s+\d.*$", "", street_key(street)), None)
+            if len(place[0]) >= 5 and place not in f.places:
+                f.places.append(place)
+        title = _fold(listing.title)
+        if len(title) >= 20 and title not in f.titles:
+            f.titles.append(title)
+        f.landlord |= _landlord(listing.landlord)
+    return f
+
+
+def flats(cfg: dict, store: Store) -> list[Flat]:
+    from . import web  # web's payload has the replies
+    return [_flat(rows) for rows in web.flats(cfg, store) if any(r.applied for r in rows)]
+
+
+@dataclass
+class Mail:
+    id: str
+    at: datetime
+    sender: str          # "Name <address>", or just one of them
+    address: str
+    subject: str
+    hay: str             # everything it says, quotes and links included: where to look for the flat
+    own: str             # its own words: no quotes, nor your message
+    thread: str | None = None
+    portal: bool = False
+
+
+def _when(value: str | None) -> datetime:
+    try:
+        d = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        return datetime.now()
+    return d.astimezone().replace(tzinfo=None) if d.tzinfo else d
+
+
+def _parts(msg) -> tuple[str, str, list[str]]:
+    """The mail's text, its HTML's, and its links (unquoted, so an ad's address inside a tracking link shows)."""
+    plain, html = [], []
+    for part in msg.walk():
+        if part.is_multipart() or part.get_content_disposition() == "attachment":
+            continue
+        kind = part.get_content_type()
+        if kind not in ("text/plain", "text/html"):
+            continue
+        try:
+            content = part.get_content()
+        except (LookupError, ValueError, AssertionError):
+            content = (part.get_payload(decode=True) or b"").decode("latin-1", "replace")
+        (plain if kind == "text/plain" else html).append(str(content))
+    links = [unquote(unquote(u)) for h in html for u in re.findall(r"""href\s*=\s*["']([^"']+)""", h, re.I)]
+    return "\n".join(plain), "\n".join(html), links
+
+
+def _unquoted(text: str) -> str:
+    """The text up to where it starts quoting ("Am ... schrieb ...:", "> ", an Outlook header block)."""
+    lines, out = text.splitlines(), []
+    for i, line in enumerate(lines):
+        if QUOTE.match(line):
+            break
+        if re.match(r"\s*(von|from):\s", line, re.I) and sum(bool(HEADER_LINE.match(l)) for l in lines[i + 1:i + 5]) >= 2:
+            break
+        if not line.lstrip().startswith(">"):
+            out.append(line)
+    return "\n".join(out)
+
+
+RUN = 6  # words of your message in a row: a mail that has them is quoting it
+
+
+def _sentences(message: str) -> list[re.Pattern]:
+    """Your message (apply.toml), RUN words at a time, to take out of a mail that quotes it, however it's wrapped
+    or wherever it's cut off."""
+    words = (message or "").split()
+    return [re.compile(r"[\s>]+".join(map(re.escape, words[i:i + RUN])), re.I) for i in range(0, max(len(words) - RUN + 1, 0))]
+
+
+def _without(text: str, mine: list[re.Pattern]) -> str:
+    """`text` without your message: every stretch of it that's RUN words of yours in a row, overlaps included."""
+    spans = sorted(m.span() for p in mine for m in p.finditer(text))
+    out, end = [], 0
+    for a, b in spans:
+        if a > end:
+            out.append(text[end:a])
+        end = max(end, b)
+    return " ".join(out + [text[end:]]) if spans else text
+
+
+def parse(raw: bytes, mine: list[re.Pattern], thread: str | None = None) -> Mail:
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    try:
+        name, address = email.utils.parseaddr(str(msg.get("from") or ""))
+    except (TypeError, ValueError):
+        name, address = "", ""
+    try:
+        subject = " ".join(str(msg.get("subject") or "").split())
+    except (TypeError, ValueError):
+        subject = ""
+    mid = str(msg.get("message-id") or "").strip()
+    if not mid:  # rare: one of its own, from what it is
+        mid = "sha1:" + hashlib.sha1(raw[:20000]).hexdigest()
+    plain, html, links = _parts(msg)
+    if len(plain.strip()) < 40 and html:  # a "view this mail in HTML" stub
+        plain = ""
+    text = plain or html_text(html)
+    own = _unquoted(plain or html_text(HTML_QUOTE.split(html, 1)[0]))
+    own = _without(own, mine)
+    own = re.sub(r"\n\s*\n(\s*\n)+", "\n\n", re.sub(r"[ \t\xa0]+", " ", own)).strip()
+    return Mail(id=mid, at=_when(msg.get("date")), sender=f"{name} <{address}>" if name and address else name or address,
+                address=address.lower(), subject=subject, hay="\n".join([subject, text, *links]), own=own, thread=thread,
+                portal=bool(PORTAL.search(address)))
+
+
+# ---- which flat
+
+THEIRS = "sent by its landlord"
+
+
+def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str]) -> tuple[int, int, list[str]]:
+    """How sure it is that a mail is about `f` (MATCH or more: sure) by what it says, and by who sent it; and why,
+    in words for its card."""
+    for i in f.ids:
+        if re.search(rf"(?<![0-9A-Za-z]){re.escape(i)}(?![0-9A-Za-z])", hay):
+            return 100, 0, [f"ad number {i}"]
+    points, why = 0, []
+    for street, number in f.places:
+        if number and re.search(rf"\b{re.escape(street)} ?{number}(?!\d)", streets):
+            points, why = 60, [f"address ({street} {number})"]
+            break
+        if re.search(rf"\b{re.escape(street)}\b", streets) and not points:
+            points, why = 20, [f"street ({street})"]
+    for title in f.titles:
+        if title in folded or (len(title) > 40 and title[:title.rfind(" ", 0, 40)] in folded):
+            points, why = points + 60, why + ["the ad's title"]
+            break
+    theirs = bool(f.landlord & sender)
+    return points, 30 * theirs, why + [THEIRS] * theirs
+
+
+def match(flats: list[Flat], mail: Mail, threads: dict[str, str]) -> tuple[Flat | None, list[str]]:
+    """The flat a mail is about, and why it's that one; or None, and why not (empty: it names none)."""
+    sender = _words(mail.sender.replace("@", " ").replace(".", " "))
+    streets, folded = street_key(mail.hay), _fold(mail.hay)
+    scored = []  # [what it says, who sent it, why, flat]
+    for f in flats:
+        if f.since - EARLY <= mail.at <= f.since + LATE:
+            said, by, why = _evidence(f, mail.hay, streets, folded, sender)
+            if said or by:
+                scored.append([said, by, why, f])
+    named = [s for s in scored if s[0] >= MATCH]
+    if len(named) >= LIST_OF_ADS:
+        return None, [f"names {len(named)} flats: a list of ads"]
+    theirs = [s for s in scored if s[1] and s[3].since >= mail.at - LANDLORD]
+    if len(theirs) == 1:
+        theirs[0][1] += 30
+        theirs[0][2] = theirs[0][2] + ["the only one of theirs you applied to lately"]
+    sure = [s for s in scored if s[0] + s[1] >= MATCH]
+    if sure:  # a tie: the one applied to last
+        said, by, why, f = max(sure, key=lambda s: (s[0] + s[1], s[3].since <= mail.at, s[3].since))
+        return f, why
+    # A reply in a thread that started with one about the flat. Not a portal's: theirs all look alike.
+    key = None if mail.portal else threads.get(mail.thread)
+    f = next((f for f in flats if key in f.keys), None)
+    return (f, ["in the thread of an earlier reply about it"]) if f else (None, [])
+
+
+# ---- what it says
+
+def kind(mail: Mail) -> tuple[str, bool]:
+    """KINDS' word for what a mail says, and whether it was sent by a machine (see STAGE_OF)."""
+    automatic = not mail.portal and bool(AUTOMATIC.search(mail.own) or NOREPLY.match(mail.address))
+    if re.match(r"\s*(re:\s*)?absage\b", mail.subject, re.I):
+        return "turned_down", automatic
+    said = [s for s in re.split(r"(?<=[!?])\s+|\n+|(?<=[^\d\s.]{2}\.)\s+", f"{mail.subject}\n{mail.own}")
+            if not MAYBE.search(s)]
+    pairs = [" ".join(said[i:i + 2]) for i in range(len(said))]  # a day for it can be in the next sentence
+    for k in ("turned_down", "viewing"):
+        if any(SAYS[k].search(s) for s in said) or (k == "viewing" and any(NEAR_DAY.search(s) for s in pairs)):
+            return k, automatic
+    if SAYS["asks"].search(mail.own):
+        return "asks", automatic
+    return ("auto" if automatic else "reply"), automatic
+
+
+def stage_for(k: str, automatic: bool) -> str | None:
+    """The stage a mail of this kind moves a flat to: a machine asking for papers isn't an answer yet."""
+    return None if automatic and k in ("asks", "reply") else STAGE_OF.get(k)
+
+
+# ---- the mailbox
+
+def _problem(e: Exception, host: str) -> str:
+    said = str(e.args[0] if e.args else e)
+    if isinstance(e, imaplib.IMAP4.error) and re.search(r"auth|credential|password|login", said, re.I):
+        return ("the mailbox didn't take the user and password under [replies] in config.local.toml (Gmail needs an app "
+                "password: myaccount.google.com/apppasswords)")
+    if isinstance(e, (socket.gaierror, TimeoutError, ConnectionError)):
+        return f"couldn't reach {host} ({e})"
+    return f"{type(e).__name__}: {said}"[:300]
+
+
+def _connect(c: dict) -> imaplib.IMAP4_SSL:
+    imap = imaplib.IMAP4_SSL(c["imap_host"], int(c.get("imap_port", 993)), ssl_context=ssl.create_default_context(),
+                             timeout=60)
+    imap.login(str(c["user"]).strip(), re.sub(r"\s+", "", str(c["password"])))  # Google shows it in groups of four
+    return imap
+
+
+def _all_mail(imap) -> str:
+    """Where every mail is, archived ones included: Gmail's All Mail (by its flag: its name is in your language)."""
+    typ, lines = imap.list()
+    for raw in lines or []:
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        m = re.match(r'\((?P<flags>[^)]*)\)\s+(?:"[^"]*"|NIL)\s+(?P<name>.+)$', line)
+        if m and "\\all" in m["flags"].lower().split():
+            return m["name"]
+    return "INBOX"
+
+
+def _code(imap, name: str) -> int | None:
+    typ, data = imap.response(name)
+    try:
+        return int(data[-1])
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _search(imap, criteria: list[str], raw: str | None = None) -> list[int]:
+    if raw is not None:  # Gmail's own search, in UTF-8: sent as a literal
+        imap.literal = raw.encode()
+        typ, data = imap.uid("SEARCH", "CHARSET", "UTF-8", *criteria, "X-GM-RAW")
+    else:
+        typ, data = imap.uid("SEARCH", *criteria)
+    return sorted(int(u) for u in (data[0] or b"").split()) if typ == "OK" and data else []
+
+
+@dataclass
+class Head:
+    uid: int
+    size: int
+    thread: str | None
+    raw: bytes
+
+
+def _heads(imap, uids: list[int], gmail: bool) -> list[Head]:
+    items = "(UID RFC822.SIZE " + ("X-GM-THRID " if gmail else "") + "BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)])"
+    typ, data = imap.uid("FETCH", ",".join(map(str, uids)), items)
+    found = []  # [what the server said of it, its headers]: what it says after them is the end of the first
+    for item in data or []:
+        if isinstance(item, tuple):
+            found.append([item[0], item[1]])
+        elif isinstance(item, bytes) and found:
+            found[-1][0] += b" " + item
+    out = []
+    for item in found:
+        meta = item[0].decode("ascii", "replace")
+        uid, size, thread = (re.search(rf"{k} (\d+)", meta) for k in (r"\bUID", r"RFC822\.SIZE", "X-GM-THRID"))
+        if uid:
+            out.append(Head(int(uid[1]), int(size[1]) if size else 0, thread and thread[1], item[1]))
+    return sorted(out, key=lambda h: h.uid)
+
+
+def _body(imap, uid: int) -> bytes | None:
+    typ, data = imap.uid("FETCH", str(uid), "(BODY.PEEK[])")
+    return next((item[1] for item in data or [] if isinstance(item, tuple)), None)
+
+
+def _gmail_link(c: dict, mid: str) -> str | None:
+    if "gmail" not in c["imap_host"] or mid.startswith("sha1:"):
+        return None
+    return (f"https://mail.google.com/mail/?authuser={quote(str(c['user']).strip())}"
+            f"#search/rfc822msgid%3A{quote(mid.strip('<>'), safe='')}")
+
+
+def _mine(cfg: dict) -> tuple[list[re.Pattern], set[str]]:
+    """Your message's sentences, and your addresses (mail from them isn't a reply)."""
+    profile, _ = apply.load_profile(cfg["apply"]["profile"])
+    fields = (profile or {}).get("fields") or {}
+    addresses = {str(cfg["replies"]["user"]).strip().lower(),
+                 *(str(v).strip().lower() for k, v in fields.items() if "mail" in k.lower() and "@" in str(v))}
+    return _sentences((profile or {}).get("message", "")), addresses
+
+
+def _imap_day(d: datetime) -> str:
+    return f"{d.day:02d}-{MONTHS[d.month - 1]}-{d.year}"
+
+
+def check(cfg: dict, store: Store, notifier: Notifier | None = None, dry_run: bool = False,
+          seen=None) -> list[dict]:
+    """Reads the mail that came in since the last look (all of it since your first application, the first time,
+    or with `dry_run`, which keeps nothing), keeps the replies and moves their flats' stages on. Returns them,
+    each as Store.add_reply has it plus "flat" (its Flat) and "new" (kept just now). `seen(when, sender, subject,
+    verdict)` hears of every mail looked at, for --replies -v. Raises when it can't read the mailbox."""
+    c = cfg["replies"]
+    todo = flats(cfg, store)
+    if not todo:
+        return []
+    mine, addresses = _mine(cfg)
+    imap = _connect(c)
+    found = []
+    try:
+        folder = _all_mail(imap)
+        typ, _ = imap.select(folder, readonly=True)  # EXAMINE: nothing gets marked read
+        if typ != "OK":
+            raise imaplib.IMAP4.error(f"couldn't open {folder}")
+        validity, uidnext = _code(imap, "UIDVALIDITY"), _code(imap, "UIDNEXT")
+        gmail = "X-GM-EXT-1" in imap.capabilities
+        saved = json.loads(store.meta_get("replies_uid") or "null")
+        first = dry_run or not saved or saved.get("validity") != validity or saved.get("folder") != folder
+        if first:
+            since = max(min(f.since for f in todo) - timedelta(days=1), datetime.now() - timedelta(days=int(c["days_back"])))
+            if gmail:
+                uids = _search(imap, [], f"after:{since:%Y/%m/%d} -from:me {{{' '.join(WORDS)}}}")
+            else:
+                uids = _search(imap, ["SINCE", _imap_day(since)])
+            top = (uidnext - 1) if uidnext else max(uids, default=0)
+        else:
+            uids = [u for u in _search(imap, ["UID", f"{saved['uid'] + 1}:*"]) if u > saved["uid"]]
+            top = max([saved["uid"], *uids])
+        threads = {} if dry_run else store.reply_threads()
+        earliest = min(f.since for f in todo) - EARLY
+        for i in range(0, len(uids), BATCH):
+            for head in _heads(imap, uids[i:i + BATCH], gmail):
+                found += _one(cfg, store, imap, head, todo, threads, mine, addresses, earliest, first, dry_run,
+                              notifier, seen)
+        if not dry_run:
+            store.meta_set("replies_uid", json.dumps({"folder": folder, "validity": validity, "uid": top}))
+    finally:
+        try:
+            imap.logout()
+        except (imaplib.IMAP4.error, OSError):
+            pass
+    return found
+
+
+def _one(cfg, store, imap, head: Head, todo, threads, mine, addresses, earliest, first, dry_run, notifier, seen) -> list[dict]:
+    """One mail: kept (and returned, in a list) if it's a reply to an application."""
+    top = email.message_from_bytes(head.raw, policy=email.policy.default)
+    try:
+        sender, subject = str(top.get("from") or ""), " ".join(str(top.get("subject") or "").split())
+    except (TypeError, ValueError):  # headers it can't make sense of
+        sender, subject = "", ""
+    address, sent = email.utils.parseaddr(sender)[1].lower(), _when(top.get("date"))
+
+    def said(verdict: str) -> list:
+        if seen:
+            seen(sent, sender, subject, verdict)
+        return []
+
+    if address in addresses:
+        return said("yours")
+    if sent < earliest:
+        return said("before your first application")
+    if PORTAL.search(address) and not (PORTAL_NEWS.search(subject) and not (
+            PORTAL_OTHER.search(subject) and not re.search(r"antwort|geantwortet|repl", subject, re.I))):
+        return said("the portal's own mail, not a message")
+    raw = _body(imap, head.uid) if head.size <= MAX_SIZE else head.raw
+    if raw is None:
+        return said("gone before it could be read")
+    try:
+        mail = parse(raw, mine, head.thread)
+    except Exception as e:  # noqa: BLE001 - one odd mail mustn't stop the rest
+        return said(f"couldn't read it ({type(e).__name__}: {e})")
+    f, why = match(todo, mail, threads)
+    if not f:
+        return said(f"not about a flat you applied to{': ' + why[0] if why else ''}")
+    if mail.portal and mail.at - f.since < COPY and sum(bool(s.search(mail.hay)) for s in mine) * 2 >= max(len(mine), 1):
+        return said("the portal's copy of your message")
+    k, automatic = kind(mail)
+    rows = [store.row(key) or r for key, r in zip(f.keys, f.rows)]
+    before = next((r.stage for r in rows if r.stage), None)
+    stage = stage_for(k, automatic)
+    if not stage or RANK[stage] <= RANK[before]:
+        stage = None
+    reply = {"id": mail.id, "key": f.keys[0], "at": stamp(mail.at), "read_at": stamp(), "sender": mail.sender,
+             "subject": mail.subject, "kind": k, "text": mail.own[:TEXT_CHARS], "link": _gmail_link(cfg["replies"], mail.id),
+             "thread": mail.thread, "why": why, "stage_before": stage and before, "stage_set": stage,
+             "automatic": int(automatic)}
+    new = not dry_run and store.add_reply(reply)
+    if (new or dry_run) and mail.thread:
+        threads.setdefault(mail.thread, f.keys[0])
+    if new:
+        if stage:
+            for key in f.keys:
+                store.set_stage(key, stage)
+        log.info("reply: %s about %s (%s), from %s", k, f.keys[0], "; ".join(why), mail.sender)
+        fresh = datetime.now() - mail.at < timedelta(hours=PUSH_HOURS)
+        if notifier and cfg["replies"].get("push", True) and not first and fresh and k in PUSHED:
+            row = rows[0]
+            notifier.push(f"{PUSHED[k]} · {headline(row.listing, row.verdict)}", f"{mail.sender}\n{mail.subject}",
+                          reply["link"] or row.listing.url)
+    said(f"{k} about {f.keys[0]}: {'; '.join(why)}")
+    return [{**reply, "flat": f, "new": new}]
+
+
+# ---- the payload's part, and ✕ on a card
+
+def for_flat(replies: dict[str, list[dict]], keys: list[str]) -> list[dict]:
+    """A flat's replies (on any of its ads), newest first, as its card shows them."""
+    mine = sorted((r for k in keys for r in replies.get(k, []) if not r["dismissed"]), key=lambda r: r["at"], reverse=True)
+    return [{k: r[k] for k in ("id", "at", "read_at", "sender", "subject", "kind", "automatic", "text", "link", "why")}
+            for r in mine]
+
+
+def dismiss(store: Store, keys: list[str], id: str, dismissed: bool) -> bool:
+    """Not about this flat (or, `dismissed` False, it is after all): the stage it set goes back (or comes back),
+    unless you've set another since."""
+    r = store.reply(id)
+    if not r or r["key"] not in keys or not store.dismiss_reply(id, dismissed):
+        return False
+    now = next((row.stage for k in keys if (row := store.row(k)) and row.stage), None)
+    old, new = (r["stage_set"], r["stage_before"]) if dismissed else (r["stage_before"], r["stage_set"])
+    if r["stage_set"] and now == old:
+        for k in keys:
+            store.set_stage(k, new)
+    return True
+
+
+def status(store: Store, cfg: dict) -> dict | None:
+    """For the web UI's header: when the mailbox was last read, and what's wrong with it, if anything."""
+    if not enabled(cfg):
+        return None
+    return json.loads(store.meta_get("replies_status") or "null") or {"checked": None, "problem": None}
+
+
+class Watcher:
+    """Reads the mailbox every `every_minutes` while --loop runs."""
+
+    def __init__(self, cfg: dict, notifier: Notifier | None = None, casa=None):
+        self.cfg, self.notifier, self.casa = cfg, notifier, casa
+        self.said: str | None = None  # the problem last logged, so it's logged once
+
+    def once(self) -> None:
+        with Store(self.cfg["run"]["db_path"]) as store:
+            was = status(store, self.cfg) or {}
+            try:
+                found = check(self.cfg, store, self.notifier)
+            except Exception as e:  # noqa: BLE001 - the flat hunt goes on without it
+                problem = _problem(e, self.cfg["replies"]["imap_host"])
+                if problem != self.said:
+                    log.warning("replies: couldn't read the mailbox: %s", problem)
+                self.said = problem
+                store.meta_set("replies_status", json.dumps({**was, "problem": problem}))
+                return
+            if self.said:
+                log.info("replies: reading the mailbox works again")
+            self.said = None
+            store.meta_set("replies_status", json.dumps({"checked": time.time(), "problem": None}))
+        new = [r for r in found if r["new"]]
+        if new:
+            log.info("replies: %d new", len(new))
+            if self.casa:
+                self.casa.poke()
+
+    def _run(self) -> None:
+        time.sleep(START_SECONDS)
+        while True:
+            self.once()
+            time.sleep(float(self.cfg["replies"]["every_minutes"]) * 60)
+
+
+def start(cfg: dict, notifier: Notifier | None = None, casa=None) -> Watcher | None:
+    """Starts reading the mailbox in the background, if [replies] has a user and password."""
+    if not enabled(cfg):
+        return None
+    watcher = Watcher(cfg, notifier, casa)
+    threading.Thread(target=watcher._run, name="replies", daemon=True).start()
+    return watcher

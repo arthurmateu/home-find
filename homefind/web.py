@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import app, apply, geo, keep, net, update
+from . import app, apply, geo, keep, net, replies, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -132,7 +132,7 @@ def build() -> str:
 def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: apply.Applier | None = None,
             updater: update.Updater | None = None) -> dict:
     now = datetime.now()
-    places, trips, nets = store.places(), store.trips(), store.broadband()
+    places, trips, nets, mail = store.places(), store.trips(), store.broadband(), store.replies()
     listings = []
     for flat in flats(cfg, store):
         row = flat[0]
@@ -157,6 +157,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "ok": verdict.ok,  # False: you applied to it, but it wouldn't pass any more (see Row.shown)
             "tier": tier(listing, verdict, cfg, bool(near)),  # its tab, if it passed: match, good or sufficient
             **_state(flat),  # status, gone, gone_at, status_if_back, hide_at, applied_at, applied_by, stage
+            "replies": replies.for_flat(mail, [r.listing.key for r in flat]),  # mail about it, newest first
             # On several sites: each one's ad, this card's first. Empty when it's only on one.
             "ads": [{"key": r.listing.key, "source": r.listing.source, "url": r.listing.url, "gone": r.gone,
                      "gone_at": r.gone_at, "ok": r.verdict.ok, "reasons": r.verdict.reasons}
@@ -179,6 +180,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
         })
     return {"listings": listings, "highlight": cfg["run"].get("highlight_sources") or [],
             "checks": app.status(cfg, store, loop), "build": build(),
+            "mail": replies.status(store, cfg),  # reading replies: when the mailbox was last read, any problem
             "apply": applier and {"switches": apply.switches(store), "problem": applier.problem(),
                                   "forms": list(apply.FORMS), "max_per_day": cfg["apply"]["max_per_day"],
                                   "helper": helper(store)},
@@ -287,6 +289,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._apply(path, body)
         if path == "/api/stage":
             return self._stage(body)
+        if path == "/api/reply":
+            return self._reply(body)
         if path == "/api/status":
             return self._status(body)
         self._send(404, b"not found")
@@ -326,6 +330,16 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(key, str) or stage not in STAGES:
             return self._send(400, b"bad stage")
         self._for_flat(key, lambda store, k: store.set_stage(k, stage))
+
+    def _reply(self, body: dict):
+        """A reply that isn't about the flat whose card it's on ({key, id, dismissed: true}), or is after all (false)."""
+        key, id, dismissed = body.get("key"), body.get("id"), body.get("dismissed")
+        if not (isinstance(key, str) and isinstance(id, str) and isinstance(dismissed, bool)):
+            return self._send(400, b"bad request")
+        with self._store() as store:
+            found = replies.dismiss(store, self._ads(store, key), id, dismissed)
+        self._changed()
+        self._send(204 if found else 404)
 
     def _apply(self, path: str, body: dict):
         """✉ Apply on a card ({key, how}: it opened the ad for the Firefox helper to fill in, or send), its

@@ -118,6 +118,17 @@ telegram_chat_id = ""
 # the form is in apply.toml, which stays off GitHub.
 max_per_day = 10             # Full auto sends at most this many a day (counting ✉ Apply's sends)
 
+[replies]
+# Landlords' replies, read from your mailbox while --loop runs (see the README): they go on the
+# cards and move the flat's stage on. Off until your mailbox's user and password are set, in
+# config.local.toml, which stays off GitHub (Gmail: an app password, not your Google password):
+#   [replies]
+#   user = "you@gmail.com"
+#   password = "abcd efgh ijkl mnop"
+every_minutes = 5            # how often it looks for new mail
+days_back = 90               # the first look goes back to your first application, at most this far
+push = true                  # a new reply (not an automatic one) is pushed to your phone, with the flat
+
 [casa]
 # The read-only family page, in Brazilian Portuguese (see the README). It's uploaded to this
 # server as plain files; casa-setup.sh gets the server ready, once.

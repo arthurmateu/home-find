@@ -91,6 +91,16 @@ DEFAULTS: dict = {
         "max_per_day": 10,  # Full auto sends at most this many a day (counting ✉ Apply's sends)
         "firefox": "",      # Firefox to open ads in (Full auto); empty = Windows' one under WSL, else any
     },
+    # Landlords' replies, read from your mailbox (see replies.py); off until user and password are set,
+    # in config.local.toml: they're the keys to your mail.
+    "replies": {
+        "imap_host": "imap.gmail.com",
+        "user": "",           # the address
+        "password": "",       # Gmail: an app password (myaccount.google.com/apppasswords)
+        "every_minutes": 5,   # how often --loop looks for new mail
+        "days_back": 90,      # the first look goes back to your first application, at most this far
+        "push": True,         # a new reply (not an automatic one) is pushed to your phone, with the flat
+    },
     # The read-only family page (see casa.py); off until host, remote_dir and url are all set.
     "casa": {
         "host": "",           # ssh host to upload to

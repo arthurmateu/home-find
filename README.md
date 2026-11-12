@@ -4,8 +4,8 @@ Polls Berlin rental portals every few minutes for flats with **2+ rooms** in
 **west-central Berlin** (Charlottenburg, Wilmersdorf, Moabit, Tiergarten,
 Wedding, and around them Mitte, Schöneberg, Kreuzberg, Tegel, ...) **under 982 € warm**, drops the junk
 (swaps, sublets, WG rooms, furnished short-term lets, WBS-only, scams) and
-pushes the rest to your phone, and can fill in (or send) the contact form for
-you (ImmoScout24 and Immowelt). Python 3.11+, standard library only (applying uses Tampermonkey in Firefox).
+pushes the rest to your phone, can fill in (or send) the contact form for
+you (ImmoScout24 and Immowelt), and reads the landlords' replies from your mailbox. Python 3.11+, standard library only (applying uses Tampermonkey in Firefox).
 
 ## Sources
 
@@ -340,6 +340,55 @@ another). If a field doesn't get filled in, `data/apply-last.json` lists every
 field the last form had, with its label as the helper read it: that's the label
 to use in `apply.toml`.
 
+## Replies
+
+With `--loop`, homefind reads your mailbox every 5 minutes (`every_minutes`) for
+answers to the flats you've applied to: a landlord's mail, or the portal telling
+you of a message (ImmoScout24, Kleinanzeigen, ...). It only reads: nothing gets
+marked read, moved or deleted. The first time, it goes back to your first
+application (at most `days_back`, 90 days).
+
+- **On the card** (Applied, and Hidden for ones you applied to): each reply,
+  newest first, with what it says: **📅 Viewing**, **✗ Turned down**, **✍ Wants
+  something** (papers, a form, signing up somewhere), **↩ Reply**, or
+  **Automatic** ("Ihre Anfrage ist eingegangen"). Click one for its text (without
+  what it quotes) and a link to the mail in Gmail.
+- **The stage** moves on by itself: Replied, Viewing, Turned down; never back,
+  and never to Got it (that one's yours). An automatic reply doesn't count as an
+  answer, nor does a machine asking for papers. You can still set it yourself.
+- **Your phone** gets a push for a new reply (not an automatic one), with the
+  flat it's about (`push = false` under `[replies]` stops that).
+- **Which flat** a mail is about comes from what it says: the ad's number (as in
+  its link), the street and house number, or the ad's title; or the landlord's
+  name as the sender, when that's the only flat of theirs you applied to lately;
+  or it's in the thread of an earlier reply about the flat. It has to come after
+  you applied. A mail naming three or more of your flats is a list of ads, and a
+  portal's own mail (search alerts, its copy of your message) isn't a reply.
+  **Not this flat** on a reply takes it off the card and puts the stage back.
+- **What it says** is read from its own words, in German or English, by the
+  patterns in `homefind/replies.py` (`SAYS`). A reply it got wrong: set the stage
+  by hand. A phone call or WhatsApp message it can't see: likewise.
+
+Setting it up, once (Gmail):
+
+1. Turn on 2-Step Verification for your Google account, if it isn't.
+2. Make an app password at https://myaccount.google.com/apppasswords (call it
+   homefind). It only works for mail apps like this one, and you can delete it
+   there any time.
+3. Put it in `config.local.toml` (it stays off GitHub):
+
+   ```
+   [replies]
+   user = "you@gmail.com"
+   password = "abcd efgh ijkl mnop"
+   ```
+
+A running `--loop` picks that up by itself. `python3 -m homefind --replies
+--dry-run -v` shows what it finds since your first application, and why each
+mail was or wasn't taken, without keeping anything. The header says when
+something's wrong with the mailbox. Another mail provider works too, with its
+IMAP server as `imap_host` (no Gmail links on the cards then).
+
 ## The family page
 
 A read-only page in Brazilian Portuguese, made for a phone, to follow the flats
@@ -388,11 +437,12 @@ python3 -m homefind --recheck        # re-apply the rules after editing config.t
 python3 -m homefind --check-offline  # look up every stored ad now and file away the offline ones
 python3 -m homefind --geocode        # place every listing on the map now (and fetch data/nearby.json, the trips to work, the internet)
 python3 -m homefind --no-push        # store + print, no notifications
+python3 -m homefind --replies        # read your mailbox for replies now (--dry-run -v: all of them, kept nowhere)
 python3 -m homefind --casa           # upload the family page now and print its private link
 python3 -m homefind --casa-new-link  # replace that link (the old one stops working) and upload
 ```
 
-State (listings, verdicts, applied/hidden) lives in `data/homefind.db`; delete
+State (listings, verdicts, applied/hidden, replies) lives in `data/homefind.db`; delete
 it to start over. The photos and PDFs of flats you've applied to are in `data/photos/`.
 
 ## Filtering

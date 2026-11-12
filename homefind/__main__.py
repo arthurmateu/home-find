@@ -11,10 +11,10 @@ from pathlib import Path
 
 from . import config
 from .app import Loop, check_offline, recheck, run_once, seconds_until_due
-from . import broadband, casa, geo, keep, nearby, transit, update, web
+from . import broadband, casa, geo, keep, nearby, replies, transit, update, web
 from .apply import Applier
 from .net import Fetcher
-from .notify import Notifier, print_reject
+from .notify import Notifier, headline, print_reject
 from .sources import SOURCE_NAMES
 from .store import Store
 
@@ -45,6 +45,9 @@ def main(argv=None) -> int:
     ap.add_argument("--casa", action="store_true", help="upload the family page now and print its private link")
     ap.add_argument("--casa-new-link", action="store_true",
                     help="replace the family page's private link (the old one stops working), and upload it")
+    ap.add_argument("--replies", action="store_true",
+                    help="read your mailbox now for replies to your applications and print the new ones (with "
+                         "--dry-run: every one since your first application, keeping nothing; -v: every mail looked at)")
     ap.add_argument("--test-notify", action="store_true", help="send a test notification")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
@@ -73,6 +76,8 @@ def main(argv=None) -> int:
         return 0
     if args.casa or args.casa_new_link:
         return publish_casa(cfg, store, args.casa_new_link)
+    if args.replies:
+        return check_replies(cfg, store, notifier, args.dry_run, args.verbose)
 
     if args.dry_run and (args.loop or args.serve):
         ap.error("--dry-run is a one-off check; drop --loop/--serve")
@@ -119,6 +124,7 @@ def main(argv=None) -> int:
     publisher = casa.start(cfg)
     updater = update.Updater(cfg, applier, publisher, wake=loop.wake)
     keeper = keep.start(cfg)
+    replies.start(cfg, notifier, publisher)
     server = None
     try:
         server = web.serve(cfg, loop, applier, publisher, updater, keeper)
@@ -151,6 +157,30 @@ def publish_casa(cfg: dict, store: Store, new_link: bool) -> int:
         print(f"couldn't upload it: {casa.problem(e)}")
         return 1
     print(casa.link(cfg, store))
+    return 0
+
+
+def check_replies(cfg: dict, store: Store, notifier: Notifier, dry_run: bool, verbose: bool) -> int:
+    if not replies.enabled(cfg):
+        print("reading replies is off: set user and password under [replies] in config.local.toml (see the README)")
+        return 1
+    print("reading the mailbox" + (" since your first application (keeping nothing)" if dry_run else "") + "...")
+
+    def seen(when, sender, subject, verdict):
+        print(f"  · {when:%d %b %H:%M}  {sender[:40]:40}  {subject[:60]:60}  -> {verdict}")
+    try:
+        found = replies.check(cfg, store, None if dry_run else notifier, dry_run=dry_run, seen=seen if verbose else None)
+    except Exception as e:  # noqa: BLE001
+        print(f"couldn't read it: {replies._problem(e, cfg['replies']['imap_host'])}")
+        return 1
+    shown = [r for r in found if dry_run or r["new"]]
+    for r in shown:
+        row = r["flat"].rows[0]
+        stage = f"  -> stage {r['stage_set']}" if r["stage_set"] else ""
+        print(f"\n{r['at'][:16].replace('T', ' ')}  {r['kind']}{' (automatic)' if r['automatic'] else ''}{stage}\n"
+              f"  {headline(row.listing, row.verdict)}  [{r['key']}]\n  {r['sender']}: {r['subject']}\n"
+              f"  why: {'; '.join(r['why'])}")
+    print(f"\n{len(shown)} {'replies' if len(shown) != 1 else 'reply'}" + ("" if dry_run else " new"))
     return 0
 
 
