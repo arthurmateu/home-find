@@ -388,6 +388,11 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
     # --- rent
     bare = bare_total(listing)
     warm = None if bare else listing.warm_rent
+    if warm is not None and sig.get("heating_left_out"):  # see sources/immoscout.py
+        heating = round((listing.size_sqm or 50) * s["heating_per_sqm"])
+        warm += heating
+        v.notes.append(f"warm rent estimated with heating (~{warm:.0f} €): the ad's Gesamtmiete leaves it out, "
+                       f"so ~{heating} € is added")
     if warm is None and final:
         stated = warm_from_text(desc)
         if stated and stated >= (listing.cold_rent or 0):

@@ -24,6 +24,8 @@ include_senior_housing = false  # "Wohnen ab 50/60", Seniorenwohnungen
 extra_costs_per_sqm = 3.8    # the median of ~1,000 ads that gave both, Nov 2026 (half of them 3.1–4.8)
 precheck_extra_costs_per_sqm = 2.5  # before the ad's page is loaded: on the low side, so a flat
                              # isn't dropped on a guess before its real warm rent is known
+heating_per_sqm = 1.5        # added to an ImmoScout24 Gesamtmiete when the ad says heating isn't in it
+                             # and gives no amount (about what the ads that gave one asked, Nov 2026)
 suspicious_below_eur_sqm = 10.0  # warm €/m²; new leases here are ~15–25 €/m²
 scam_threshold = 3           # scam points at which a listing is dropped (see homefind/rules.py)
 

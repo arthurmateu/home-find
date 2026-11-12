@@ -391,7 +391,9 @@ ImmoScout24's Gesamtmiete is the Kaltmiete plus the Nebenkosten and heating the
 ad lists; when it's no more than the Kaltmiete, the ad left those out, so the
 warm rent comes from the text ("Die Warmmiete beträgt 620 €"), or is the rent
 asked when the text says it's all-in ("Pauschalmiete", "in der Miete sind alle
-Kosten enthalten"), else it's estimated.
+Kosten enthalten"), else it's estimated. When an ad says the heating isn't in
+the Nebenkosten and gives no amount, `heating_per_sqm` (1.5 €/m²) is added to
+its Gesamtmiete ("warm ≈ … (heating estimated)").
 
 **Streets worth paying more for** (`street_max_warm_rent`, none now): their own
 budget, and the score goes as much easier on their price. The street comes from

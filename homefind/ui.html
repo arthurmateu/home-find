@@ -506,6 +506,8 @@ function shortNote(t) {
   if (plus) return plus[1] < new Date().toISOString().slice(0, 10) ? null : `Plus members only until ${day(plus[1])}`;
   const est = t.match(/^warm rent estimated from cold rent \(~(.+?)\)/);
   if (est) return `warm ≈ ${est[1]} (estimated)`;
+  const heat = t.match(/^warm rent estimated with heating \(~(.+?)\)/);
+  if (heat) return `warm ≈ ${heat[1]} (heating estimated)`;
   if (t.startsWith("warm rent taken from")) return "warm rent from the text";
   if (t.startsWith("Nachmieter ad")) return "Nachmieter";
   if (t.startsWith("same rent/size/postcode as")) return "repost";

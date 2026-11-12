@@ -129,6 +129,13 @@ class ImmoScout(Source):
                     listing.signals["geo"] = [pin["lat"], pin["lng"]]
         listing.description = "\n".join(texts)
         listing.documents = documents(d)
+        # "Heizkosten in Nebenkosten enthalten: Nein" and no Heizkosten given: the Gesamtmiete has no heating
+        # in it, and nothing says how much it is (rules._evaluate adds an estimate)
+        heating_apart = (attrs.get("Heizkosten in Nebenkosten enthalten") or "").strip().lower() == "nein"
+        if heating_apart and not num(a.get("obj_heatingCosts")) and not num(attrs.get("Heizkosten")):
+            listing.signals["heating_left_out"] = True
+        else:
+            listing.signals.pop("heating_left_out", None)
         wbs = next((v for k, v in attrs.items() if "WBS" in k or "Wohnberechtigungsschein" in k), None)
         if wbs is not None:
             listing.wbs_required = wbs.strip().lower() in ("ja", "erforderlich")
