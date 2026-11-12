@@ -95,6 +95,7 @@ DEFAULTS: dict = {
     # in config.local.toml: they're the keys to your mail.
     "replies": {
         "imap_host": "imap.gmail.com",
+        "via": "",            # an ssh host (~/.ssh/config) to go through when the mail port is blocked here
         "user": "",           # the address
         "password": "",       # Gmail: an app password (myaccount.google.com/apppasswords)
         "every_minutes": 5,   # how often --loop looks for new mail

@@ -383,6 +383,12 @@ Setting it up, once (Gmail):
    password = "abcd efgh ijkl mnop"
    ```
 
+If your network blocks the mail port (993), as some VPNs, antivirus mail shields
+and guest Wi-Fi do, add `via = "yourserver"` there: a server you can `ssh` to
+without a password (as in `~/.ssh/config`). homefind tries Gmail straight away
+first, and otherwise goes through it, with the connection still encrypted end
+to end, so the server can't read it.
+
 A running `--loop` picks that up by itself. `python3 -m homefind --replies
 --dry-run -v` shows what it finds since your first application, and why each
 mail was or wasn't taken, without keeping anything. The header says when

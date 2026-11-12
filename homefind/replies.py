@@ -32,6 +32,7 @@ import logging
 import re
 import socket
 import ssl
+import subprocess
 import threading
 import time
 import unicodedata
@@ -393,11 +394,93 @@ def _problem(e: Exception, host: str) -> str:
     return f"{type(e).__name__}: {said}"[:300]
 
 
+DIRECT_SECONDS = 15  # to reach the mailbox straight away, when there's a way round (`via`) to try next
+
+
+def _ssh(via: str, host: str, port: int) -> list[str]:
+    """ssh carrying one connection to host:port from `via`, over its stdin and stdout."""
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-W", f"{host}:{port}", via]
+
+
+class _Through(imaplib.IMAP4_SSL):
+    """IMAP over TLS, carried by ssh through another machine (`via`, as in ~/.ssh/config): for a network that
+    doesn't let the mail port (993) through. The TLS is still homefind's own, checked against the mailbox's
+    certificate: the machine in between only passes on what it can't read."""
+
+    def __init__(self, via: str, *args, **kwargs):
+        self.via, self.carrier = via, None
+        super().__init__(*args, **kwargs)
+
+    def _create_socket(self, timeout):
+        here, there = socket.socketpair()
+        self.carrier = subprocess.Popen(_ssh(self.via, self.host, self.port), stdin=there, stdout=there,
+                                        stderr=subprocess.PIPE)
+        there.close()
+        here.settimeout(timeout)
+        try:
+            return self.ssl_context.wrap_socket(here, server_hostname=self.host)
+        except OSError as e:
+            here.close()
+            said = self._stop()
+            raise OSError(f"through {self.via}: {said or e}") from e
+
+    def _stop(self) -> str:
+        """Ends ssh; what it said went wrong, if anything."""
+        if not self.carrier:
+            return ""
+        if self.carrier.poll() is None:
+            self.carrier.terminate()
+        try:
+            err = self.carrier.communicate(timeout=10)[1]
+        except subprocess.TimeoutExpired:
+            self.carrier.kill()
+            err = self.carrier.communicate()[1]
+        lines = (err or b"").decode("utf-8", "replace").strip().splitlines()
+        return lines[-1] if lines else ""
+
+    def shutdown(self):
+        try:
+            super().shutdown()
+        finally:
+            self._stop()
+
+
+_route: dict[str, str] = {}  # imap_host -> the way to it that worked last ("" straight away, else `via`)
+
+
 def _connect(c: dict) -> imaplib.IMAP4_SSL:
-    imap = imaplib.IMAP4_SSL(c["imap_host"], int(c.get("imap_port", 993)), ssl_context=ssl.create_default_context(),
-                             timeout=60)
-    imap.login(str(c["user"]).strip(), re.sub(r"\s+", "", str(c["password"])))  # Google shows it in groups of four
-    return imap
+    """Logged in to the mailbox: straight away, or through `via` when that doesn't get through (and from then
+    on through it first, while homefind runs). A wrong password isn't tried again the other way."""
+    host, port, via = c["imap_host"], int(c.get("imap_port", 993)), str(c.get("via") or "").strip()
+    routes = ["", via] if via else [""]
+    if _route.get(host) in routes:
+        routes.sort(key=lambda r: r != _route[host])
+    for i, route in enumerate(routes):
+        last = i == len(routes) - 1
+        try:
+            if route:
+                imap = _Through(route, host, port, ssl_context=ssl.create_default_context(), timeout=60)
+            else:
+                imap = imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(),
+                                         timeout=60 if last else DIRECT_SECONDS)
+        except OSError as e:
+            if last:
+                raise
+            log.info("replies: couldn't reach %s %s (%s); trying %s", host, f"through {route}" if route else "directly",
+                     e, f"through {routes[i + 1]}" if routes[i + 1] else "directly")
+            continue
+        if _route.get(host) != route:
+            _route[host] = route
+            if route:
+                log.info("replies: reading %s through %s", host, route)
+        imap.sock.settimeout(60)
+        try:
+            imap.login(str(c["user"]).strip(), re.sub(r"\s+", "", str(c["password"])))  # Google shows it in fours
+        except BaseException:
+            imap.shutdown()
+            raise
+        return imap
+    raise AssertionError("unreachable")
 
 
 def _all_mail(imap) -> str:

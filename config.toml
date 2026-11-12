@@ -125,6 +125,9 @@ max_per_day = 10             # Full auto sends at most this many a day (counting
 #   [replies]
 #   user = "you@gmail.com"
 #   password = "abcd efgh ijkl mnop"
+# A network that blocks the mail port (993: VPNs, antivirus mail shields, guest Wi-Fi) can be got round
+# through a server you can ssh to: via = "myserver" (as in ~/.ssh/config). homefind tries the mailbox
+# straight away first; the connection stays encrypted end to end, so the server can't read it.
 every_minutes = 5            # how often it looks for new mail
 days_back = 90               # the first look goes back to your first application, at most this far
 push = true                  # a new reply (not an automatic one) is pushed to your phone, with the flat
