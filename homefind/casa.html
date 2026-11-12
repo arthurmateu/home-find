@@ -84,7 +84,7 @@ h2 { font-size: 20px; margin: 32px 0 10px; }
 .top h3 { margin: 0; font-size: 21px; line-height: 1.25; overflow-wrap: anywhere; }
 .pill { flex: none; padding: 3px 10px; border-radius: 14px; font-size: 14px; font-weight: 600; background: var(--no-bg); color: var(--no); white-space: nowrap; }
 .pill.replied { background: var(--replied-bg); color: var(--replied); }
-.pill.viewing { background: var(--viewing-bg); color: var(--viewing); }
+.pill.viewing, .pill.invited { background: var(--viewing-bg); color: var(--viewing); }
 .pill.got_it { background: var(--got-bg); color: var(--got); }
 .facts { margin-top: 2px; color: var(--muted); }
 .price { margin-top: 8px; font-size: 18px; }
@@ -180,7 +180,8 @@ function hero() {
   const since = new Date(); since.setDate(since.getDate() - 7);
   const recent = flats.filter((f) => f.applied && dayOf(f.applied) >= since).length;
   const count = (stage) => flats.filter((f) => f.stage === stage).length;
-  const tally = [["replied", "responderam", "responderam"], ["viewing", "visita marcada", "visitas marcadas"]]
+  const tally = [["replied", "responderam", "responderam"], ["invited", "convite para visita", "convites para visita"],
+                 ["viewing", "visita marcada", "visitas marcadas"]]
     .filter(([s]) => count(s)).map(([s, one, many]) => `<li><b>${count(s)}</b> ${count(s) === 1 ? one : many}</li>`).join("");
   $("hero").innerHTML = `<div class="hero-n">${flats.length.toLocaleString("pt-BR")}</div>` +
     `<div class="hero-l">${flats.length === 1 ? "candidatura enviada" : "candidaturas enviadas"}</div>` +
@@ -265,7 +266,8 @@ $("map").addEventListener("click", (e) => {
 });
 
 // ---- the flats
-const STAGES = { replied: "↩ Responderam", viewing: "📅 Visita marcada", turned_down: "Não deu certo", got_it: "🎉 Consegui!" };
+const STAGES = { replied: "↩ Responderam", invited: "📩 Convite para visita", viewing: "📅 Visita marcada", turned_down: "Não deu certo",
+                 got_it: "🎉 Consegui!" };
 const BANDS = { great: "Ótimo", good: "Bom", ok: "Ok", weak: "Fraco" };
 const chips = (label, kind, items) => items.length
   ? `<p class="chips ${kind}"><span class="lab">${label}</span>${items.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</p>` : "";

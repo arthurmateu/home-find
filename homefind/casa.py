@@ -31,7 +31,7 @@ PHOTO_GAP_SECONDS = 0.5   # between two photos fetched from the portals
 POKE_DELAY_SECONDS = 20   # after a change on your page, in case more follow
 MAP_PICTURE = "map.webp"  # in data/casa/: a picture of the area, under Como ler (see build)
 PIN_GRID = (0.003, 0.005)  # map pins are rounded to this, in degrees of latitude and longitude: about 330 m
-STAGE_ORDER = {"got_it": 0, "viewing": 1, "replied": 2}  # these come first on the page
+STAGE_ORDER = {"got_it": 0, "viewing": 1, "invited": 2, "replied": 3}  # these come first on the page
 
 # What rating.py and rules.py write (the start of it), in the page's words; None: known, but not for the page.
 # Whatever isn't here stays off the page, so a street, a station or a link in the English can't get onto it.
@@ -216,7 +216,8 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
     row, listing = flat[0], flat[0].listing
     place = geo.locate(listing, places)
     dates = [r.applied_at for r in flat if r.applied_at]
-    answers = [r["at"] for r in replies.for_flat(mail, [r.listing.key for r in flat]) if not r["automatic"] and r["kind"] != "auto"]
+    answers = [r["at"] for r in replies.for_flat(mail, [r.listing.key for r in flat])
+               if not r["automatic"] and r["kind"] not in ("auto", "unread")]  # unread: what it says isn't known
     rent = row.verdict.warm or listing.warm_rent
     score, parts = rating.rate(listing, row.verdict, row.first_seen, cfg, place=place, trips=trips)
     return {
@@ -232,7 +233,7 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
         "approx": listing.warm_rent is None,  # the ad didn't say: taken from its text or worked out from the cold rent
         "applied": min(dates)[:10] if dates else None,
         "stage": next((r.stage for r in flat if r.stage), None),
-        "replied": max(answers)[:10] if answers else None,  # the day of the last answer (replies.py), not an automatic one
+        "replied": max(answers)[:10] if answers else None,  # the day of the last answer (replies.py), a known one
         "online": row.gone is None,  # flat[0] is one that's online, if any is (see web.flats)
         "pin": place and [round(round(place[k] / g) * g, 4) for k, g in zip(("lat", "lon"), PIN_GRID)],
         "photos": _photos(listing, folder, known, int(cfg["casa"]["max_photos"])),

@@ -349,13 +349,19 @@ marked read, moved or deleted. The first time, it goes back to your first
 application (at most `days_back`, 90 days).
 
 - **On the card** (Applied, and Hidden for ones you applied to): each reply,
-  newest first, with what it says: **📅 Viewing**, **✗ Turned down**, **✍ Wants
-  something** (papers, a form, signing up somewhere), **↩ Reply**, or
-  **Automatic** ("Ihre Anfrage ist eingegangen"). Click one for its text (without
+  newest first, with what it says: **📩 Viewing invite** (a slot to pick, days to
+  choose from, a time to confirm), **📅 Viewing booked** (they confirmed your
+  time), **✗ Turned down**, **✍ Wants something** (papers, a form, signing up
+  somewhere), **↩ Reply**, **✉ On ImmoScout24** (its "Herr X hat Ihnen
+  geantwortet" mails don't say what the message is: it's behind their
+  Nachrichtenverlauf link), or **Automatic** ("Ihre Anfrage ist eingegangen"). Click one for its text (without
   what it quotes) and a link to the mail in Gmail.
-- **The stage** moves on by itself: Replied, Viewing, Turned down; never back,
-  and never to Got it (that one's yours). An automatic reply doesn't count as an
-  answer, nor does a machine asking for papers. You can still set it yourself.
+- **The stage** moves on by itself: Replied, Invited to a viewing, Viewing
+  booked, Turned down; never back, and never to Got it (that one's yours). An
+  invitation is only Viewing booked once they confirm a time (or you set it).
+  An automatic reply doesn't count as an answer, nor does a machine asking for
+  papers, nor a message on ImmoScout24 nobody's read yet. You can still set it
+  yourself.
 - **Your phone** gets a push for a new reply (not an automatic one), with the
   flat it's about (`push = false` under `[replies]` stops that).
 - **Which flat** a mail is about comes from what it says: the ad's number (as in

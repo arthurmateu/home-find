@@ -48,11 +48,16 @@ from .util import stamp, street_of, text as html_text
 
 log = logging.getLogger("homefind")
 
-KINDS = ("viewing", "turned_down", "asks", "reply", "auto")
-STAGE_OF = {"viewing": "viewing", "turned_down": "turned_down", "asks": "replied", "reply": "replied"}  # auto: none
-RANK = {None: 0, "replied": 1, "viewing": 2, "turned_down": 3, "got_it": 4}  # a stage only moves up this
-PUSHED = {"viewing": "📅 Viewing", "turned_down": "✗ Turned down", "asks": "✍ They want something", "reply": "↩ Reply"}
-RULES = 2              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+# booked: a viewing you've got a time for; viewing: an invitation to one (a slot to pick, days to choose from, a
+# time to confirm), which isn't one yet; unread: a portal saying there's a message, not what it says (ImmoScout24's
+# "Herr X hat Ihnen geantwortet"): it has to be read on the portal.
+KINDS = ("booked", "viewing", "turned_down", "asks", "reply", "unread", "auto")
+STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_down", "asks": "replied",
+            "reply": "replied"}  # unread, auto: none
+RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5}  # a stage only moves up this
+PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
+          "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
+RULES = 3              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads
 EARLY = timedelta(minutes=10)     # a mail this long before you applied can still be about it (clocks differ)
@@ -106,6 +111,8 @@ SAYS = {
         rf"(ist|wurde)\s+{W}{{0,3}}(bereits\s+)?reserviert|"
         rf"(vermietung|vergabe|auswahl) (ist |wurde )?(bereits )?abgeschlossen|"
         rf"no longer available|already (been )?(rented|let|taken)|decided (to go )?(with|for) (another|other|a different)|"
+        rf"(rent|let|give|offer)\s+{W}{{0,3}}to (another|a different|someone else)|"
+        rf"(chose|chosen|selected|decided on|went with) (another|a different|other) (applicant|candidate|tenant)|"
         rf"unfortunately,? (we|i) (can ?not|cannot|won't|are unable|have to decline)", re.I),
     # a viewing: an invitation, a day for it, or a time to book
     "viewing": re.compile(
@@ -131,6 +138,14 @@ SAYS = {
 }
 WHEN = rf"(?<!vom )(?<!from )(?<!seit )(?:{DAY})"  # not "Ihre Anfrage vom 12.11."
 SEE = r"besichtigung\w*|besichtigen|\bzeigen?\b|ansehen|anschauen|anzusehen|anzuschauen|vorbeikommen|viewing"
+BOOKED = re.compile(
+    r"(ihr|der|den|ihren|dein|deinen) (besichtigungs)?termin\w*\s+(\S+\s+){0,4}(wurde |ist )?(erfolgreich |verbindlich )?"
+    r"(bestätigt|gebucht)\b|terminbestätigung|buchungsbestätigung|bestätigung (ihres|des|deines) (besichtigungs)?termin|"
+    r"(viewing|appointment) (is|has been) (confirmed|booked)|you('ve| have) booked|"
+    r"\btreffen (uns|wir uns)\s+(\S+\s+){0,6}(am|um)\b|\bsie sind\s+(\S+\s+){0,4}(eingetragen|eingeplant|vorgemerkt)\b|"
+    r"\b(we('ll| will)|let's) meet (on|at)\b|see you (on|at)\b", re.I)
+RELAY = re.compile(r"hat ihnen eine neue nachricht geschickt|sie haben eine neue nachricht erhalten", re.I)
+RELAY_SAYS = re.compile(r"nachricht geschickt\s*[\"„“]", re.I)  # ... with the message after it, in quotes (autoreply@'s)
 NEAR_DAY = re.compile(rf"({SEE})[^\n]{{0,120}}?{WHEN}|{WHEN}[^\n]{{0,120}}?({SEE})", re.I)
 # A sentence that only says what might happen ("sobald ein Termin feststeht, melden wir uns") says nothing yet.
 MAYBE = re.compile(r"\b(sobald|falls|wenn|ob|bevor|sofern) (wir|ein|eine|einer|der|die|das|sich|es)\b|"
@@ -145,7 +160,7 @@ AUTOMATIC = re.compile(
     r"nicht auf diese (e-?mail|nachricht) antworten|"
     r"(anfrage|bewerbung)\w*\s+(\S+\s+){0,3}(zu )?(prüfen|sichten|bearbeiten)|(prüfen|sichten|bearbeiten)\s+(\S+\s+){0,3}"
     r"(anfrage|bewerbung)|nicht (immer )?allen\s+(\S+\s+)?interessent|um (etwas |noch etwas )?geduld|"
-    r"keine (\S+ )?rückmeldung erhalten", re.I)
+    r"keine (\S+ )?rückmeldung erhalten|nach (kurzer |eingehender )?(sichtung|prüfung) (ihrer|der|deiner)", re.I)
 QUOTE = re.compile(r"^\s*(am\s.{4,140}\sschrieb\b|on\s.{4,140}\swrote\b|-{2,}\s*(ursprüngliche nachricht|original message|"
                    r"weitergeleitete nachricht|forwarded message)|_{8,}\s*$)", re.I)
 HEADER_LINE = re.compile(r"\s*(gesendet|sent|datum|date|an|to|betreff|subject|cc):", re.I)
@@ -382,9 +397,14 @@ def kind(mail: Mail) -> tuple[str, bool]:
     said = [s for s in re.split(r"(?<=[!?])\s+|\n+|(?<=[^\d\s.]{2}\.)\s+", f"{mail.subject}\n{text}")
             if not MAYBE.search(s)]
     pairs = [" ".join(said[i:i + 2]) for i in range(len(said))]  # a day for it can be in the next sentence
-    for k in ("turned_down", "viewing"):
-        if any(SAYS[k].search(s) for s in said) or (k == "viewing" and any(NEAR_DAY.search(s) for s in pairs)):
-            return k, automatic
+    if any(SAYS["turned_down"].search(s) for s in said):
+        return "turned_down", automatic
+    if any(BOOKED.search(s) for s in said):
+        return "booked", automatic
+    if any(SAYS["viewing"].search(s) for s in said) or any(NEAR_DAY.search(s) for s in pairs):
+        return "viewing", automatic
+    if mail.portal and RELAY.search(mail.own) and not RELAY_SAYS.search(mail.own):
+        return "unread", automatic
     if SAYS["asks"].search(f"{mail.subject}\n{mail.own}"):
         return "asks", automatic
     return ("auto" if automatic else "reply"), automatic

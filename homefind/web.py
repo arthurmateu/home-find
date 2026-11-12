@@ -34,7 +34,7 @@ PAGE = Path(__file__).with_name("ui.html")
 CSP = ("default-src 'self'; img-src * data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'")
 STATUSES = (None, "applied", "hidden")
-STAGES = (None, "replied", "viewing", "turned_down", "got_it")  # how far an application got
+STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it")  # how far an application got
 PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items()}
 FIRST_CHOICE = "immoscout"  # a flat on several sites: its card shows and opens this site's ad, while it's online
 

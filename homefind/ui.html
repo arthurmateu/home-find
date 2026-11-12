@@ -650,7 +650,8 @@ function fillMap(btn) {
 }
 
 // How far an application got: on Applied, and on ones hidden after applying. It's also what the family page shows.
-const STAGES = [["", "No answer yet"], ["replied", "Replied"], ["viewing", "Viewing"], ["turned_down", "Turned down"], ["got_it", "Got it"]];
+const STAGES = [["", "No answer yet"], ["replied", "Replied"], ["invited", "Invited to a viewing"], ["viewing", "Viewing booked"],
+                ["turned_down", "Turned down"], ["got_it", "Got it"]];
 function stagePicker(l) {
   if (l.status !== "applied" && !(l.status === "hidden" && wasApplied(l))) return "";
   return `<select class="stage${l.stage ? " on" : ""}" data-act="stage" aria-label="How far this application got">` +
@@ -659,10 +660,14 @@ function stagePicker(l) {
 
 // The landlords' replies (replies.py), newest first: what each says, who from and when; opened, its own words (not what
 // it quotes), the mail in Gmail, how homefind knew it's this flat, and Not this flat (the stage goes back).
-const REPLY_KINDS = { viewing: ["📅 Viewing", "pro"], turned_down: ["✗ Turned down", "con"], asks: ["✍ Wants something", "warn"],
-                      reply: ["↩ Reply", ""], auto: ["Automatic", ""] };
+const REPLY_KINDS = { booked: ["📅 Viewing booked", "pro"], viewing: ["📩 Viewing invite", "pro"], turned_down: ["✗ Turned down", "con"],
+                      asks: ["✍ Wants something", "warn"], reply: ["↩ Reply", ""], unread: ["✉ On ImmoScout24", "warn"],
+                      auto: ["Automatic", ""] };
 const REPLY_TIPS = {
-  viewing: "An invitation to a viewing, a day for one, or a time to book",
+  booked: "A viewing you've got a time for: they confirmed it",
+  viewing: "An invitation to a viewing: a slot to pick, days to choose from, or a time to confirm. Set Viewing booked once you have one",
+  unread: "ImmoScout24's mail only says there's a message, not what it says: Nachrichtenverlauf anzeigen opens it there. " +
+          "Set the stage once you've read it",
   turned_down: "The flat's gone to someone else, or they won't take your application further",
   asks: "They want something from you: papers (Selbstauskunft, payslips, ...), a form, or to sign up somewhere",
   reply: "An answer that's none of the others",
