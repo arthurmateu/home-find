@@ -41,6 +41,8 @@ SAID = [
     (r"([\d.]+) €/m² warm", r"\1 €/m² warm"),
     (r"(\d+) % under budget", r"\1% abaixo do orçamento"),
     (r"(\d+) % over budget", r"\1% acima do orçamento"),
+    (r"(\d+) % below the going rate", r"\1% abaixo do preço de mercado"),
+    (r"good deal: (\d+) % below", r"Bom negócio: \1% abaixo do preço de mercado"),
     (r"([\d.]+) m²", r"Tamanho de \1 m²"),
     (r"([\d.]+) rooms", r"\1 Zimmer"),
     (r"posted |first seen ", "Anúncio recente"),

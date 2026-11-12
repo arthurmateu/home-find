@@ -6,7 +6,9 @@ Computed whenever it's shown (freshness changes by the hour). Hard rejections
 you applied to before they'd be rejected.
 
 Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; streets in
-         street_max_warm_rent have their own budget, and their €/m² count for less to match) · size 20 + rooms 10 (2+; 1.5 gets 4) ·
+         street_max_warm_rent have their own budget, and their €/m² count for less to match) ·
+         a good deal, well below what a flat this size goes for (going_rate), up to 10, under Pros from 25 % below ·
+         size 20 + rooms 10 (2+; 1.5 gets 4) ·
          freshness 10 · photos / trusted landlord / description 10 ·
          features (balcony 5, kitchen, ...) up to 10 · not on the ground floor 3 ·
          quiet side (Hinterhaus, Seitenflügel, facing the courtyard) 2 ·
@@ -41,6 +43,10 @@ FEATURES = [  # (points, label, pattern); "kein Balkon" / "ohne EBK" don't count
     (1, "garden", r"\bgarten\b|gartenanteil|gartennutzung"),
 ]
 MAX_FEATURES = 10
+GOING_RATE = (550, 9.2)  # a flat in the area goes for about 550 € + 9.2 € a m², warm (see going_rate)
+DEAL = 10                # a good deal: the rent well below that. You'd keep it for years, on a long lease
+DEAL_BELOW = (0.10, 0.40)  # its points: none up to 10 % below, all from 40 % below
+DEAL_CHIP = 0.25         # from this far below, "good deal" under Pros
 ALTBAU = r"altbau|dielenboden|dielen\b"  # a heads-up, not a feature: a note under Cons, no points
 UPPER_FLOOR = 3  # not on the ground floor
 OLD_AREA = 5     # [bonus] old_area: a postcode you were after before
@@ -97,6 +103,15 @@ class Part(NamedTuple):
 
 def _clamp(x: float, lo: float = 0.0, hi: float = 1.0) -> float:
     return max(lo, min(hi, x))
+
+
+def going_rate(size: float) -> float:
+    """What a flat of `size` m² goes for in the area, warm: GOING_RATE, fitted in Nov 2026 to the middle of
+    ~500 ordinary offers in the red and orange area by size (not municipal or co-op; ones over the budget
+    included): 25 m² ~780 €, 40 m² ~920 €, 50 m² ~1010 €, 70 m² ~1190 €. The searches stop near the
+    budget, so for big flats it runs low: a deal it finds is a real one."""
+    fixed, per_sqm = GOING_RATE
+    return fixed + per_sqm * size
 
 
 def _has(pattern: str, text: str) -> bool:
@@ -261,6 +276,16 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
             pts = 10 - (r - 1) * 100  # 10 at the budget, 0 at 10 % over, -10 at 20 % over
         label = f"{(1 - r) * 100:.0f} % under budget" if r <= 1 else f"{(r - 1) * 100:.0f} % over budget"
         parts.append((round(pts), label + (f" ({cap:g} € on {street})" if street else "")))
+    # a good deal: well below what flats this size go for. Not with scam signs: then it may be too good to be true
+    if warm and size and not verdict.score:
+        going = going_rate(size)
+        below = 1 - warm / going
+        pts = round(DEAL * _clamp((below - DEAL_BELOW[0]) / (DEAL_BELOW[1] - DEAL_BELOW[0])))
+        if pts:
+            guess = any("estimated" in n for n in verdict.notes)
+            parts.append((pts, f"{below * 100:.0f} % below the going rate for {size:g} m² (~{going:.0f} € warm): "
+                               f"about {going - warm:.0f} € a month less" + (", if the estimated rent holds" if guess else ""),
+                          f"good deal: {below * 100:.0f} % below going rate" if below >= DEAL_CHIP else ""))
 
     # space
     if size:

@@ -182,6 +182,9 @@ start (saved halfway through an edit, say) tries again every half minute.
   first (or newest / date applied / cheapest / largest). Hover the score (tap
   it on a phone) for its points:
   value for money (warm €/m²) 35 · budget fit 15 (negative when over) ·
+  a good deal 10, a rent well below what a flat that size goes for in the area
+  (about 550 € + 9.2 € a m², warm: fitted to the offers stored in Nov 2026), none
+  up to 10 % below and all from 40 % below, unless the ad shows scam signs ·
   size 20 (25 m² none, 70 m² and up all) + rooms 10 (2 or more; 1.5
   rooms 4, 1 room none) · freshness 10 (the first hours after posting count most) ·
   photos / verified or municipal landlord / description 10 · balcony 5,
@@ -209,7 +212,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   `data/nearby.json`: fetched by the mini-map's background thread (or
   `--geocode`) and again once a month.
 - **Notes** on a card, in three rows (hover a chip for the full text):
-  **Pros**, what the score gives points for besides price and size (balcony,
+  **Pros**, a good deal (25 % or more below the going rate; hover for what that
+  saves a month), and what the score gives points for besides price and size (balcony,
   kitchen, lift, garden, the floor, the quiet side, a park nearby, a verified or
   municipal landlord, and work, a supermarket or a station close enough for
   its points) and ImmoScout Plus-only for now (fewer can apply); **Cons**, in red, the
