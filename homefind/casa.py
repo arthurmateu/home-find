@@ -216,8 +216,10 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
     row, listing = flat[0], flat[0].listing
     place = geo.locate(listing, places)
     dates = [r.applied_at for r in flat if r.applied_at]
+    # The ones that are an answer (they'd move the stage on): a no from a no-reply address is one, "we got your
+    # request" isn't, nor a message on ImmoScout24 nobody's read yet.
     answers = [r["at"] for r in replies.for_flat(mail, [r.listing.key for r in flat])
-               if not r["automatic"] and r["kind"] not in ("auto", "unread")]  # unread: what it says isn't known
+               if replies.stage_for(r["kind"], bool(r["automatic"]))]
     rent = row.verdict.warm or listing.warm_rent
     score, parts = rating.rate(listing, row.verdict, row.first_seen, cfg, place=place, trips=trips)
     return {
