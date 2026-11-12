@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import app, apply, geo, keep, net, update
 from .notify import headline
 from .rating import band, boost, info, rate
-from .rules import placement, street_key, tier
+from .rules import street_key, tier
 from .util import parse_published, stamp, street_of
 from .store import SAME_FLAT_DAYS, Row, Store
 
@@ -140,7 +140,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
         place = geo.locate(listing, places)
         score, parts = rate(listing, verdict, first_seen, cfg, now, place, trips)
         near = boost(cfg, listing, place, trips)
-        tier_up = [app.tier_up_note(*near)] if near and placement(listing, cfg)[0] == "edge" else []
+
         posted = parse_published(listing.published, first_seen)
         listings.append({
             "key": listing.key,
@@ -165,7 +165,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "reasons": verdict.reasons,
             "codes": verdict.codes,
             "flags": verdict.flags,
-            "notes": verdict.notes + tier_up,
+            "notes": app.boosted_notes(cfg, listing, verdict, near),
             "score": score,
             "band": band(score),
             "why": [list(p) for p in parts],  # [points, label, chip, in_info]

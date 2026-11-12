@@ -95,7 +95,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   (`edge_zip_codes`, "in the orange area" under Cons); **Sufficient** have
   fewer in the orange. A flat in the orange 20 minutes or less from a
   `[bonus] daily` place with `boost = true` (door to door, as on its card) goes
-  a tier up, like one in the red ("tier up" under Pros, and in the push): for a
+  a tier up, like one in the red, with "**orange, not red**" first among its Cons
+  (and first in the push), since its tab no longer says so: for a
   new flat, homefind asks BVG's planner right away rather than leave it to the
   map thread, so the push and Full auto get the tier up too; when even its
   postcode isn't placed yet, it gets it later, on the page only. New Matches and Good flats are pushed to your phone

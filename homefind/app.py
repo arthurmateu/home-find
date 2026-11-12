@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 import urllib.error
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from . import geo, transit
@@ -13,7 +14,7 @@ from .apply import SOURCES
 from .net import Blocked, Fetcher
 from .rating import boost, rate, spot
 from .notify import Notifier, print_match, print_reject
-from .rules import evaluate, placement, tier
+from .rules import ORANGE_NOTE, evaluate, placement, tier
 from .sources import enabled_sources
 from .store import APPLIED_OFFLINE_DAYS, SAME_FLAT_DAYS, Store
 from .util import stamp, text
@@ -218,10 +219,9 @@ def _run_source(src, cfg, store, notifier, dry_run, quiet=False, applier=None) -
                 level = tier(listing, verdict, cfg, bool(near))
                 fresh = not first_run and not earlier
                 if fresh and level in PUSHED_TIERS:
-                    notes = [p.label for p in parts if p.chip and not p.points]
-                    if near and placement(listing, cfg)[0] == "edge":
-                        notes.append(tier_up_note(*near))
-                    pushed = notifier.listing(listing, verdict, score, notes, level)
+                    said = replace(verdict, notes=boosted_notes(cfg, listing, verdict, near))
+                    pushed = notifier.listing(listing, said, score, [p.label for p in parts if p.chip and not p.points],
+                                              level)
             store.add(listing, verdict, notified=pushed)
             if fresh and applier:
                 applier.auto(listing, verdict, level, store)
@@ -373,9 +373,18 @@ def fingerprint(listing, verdict) -> str:
     return f"{round(verdict.warm or 0)}|{round(listing.size_sqm or 0)}|{listing.zip_code or listing.district}"
 
 
-def tier_up_note(name: str, minutes: int) -> str:
-    """Said on the card and in the push of a flat in the orange that rating.boost takes a tier up."""
-    return f"tier up: {name} in {minutes} min"
+BOOSTED_NOTE = "heads-up: orange, not red"  # where it is, for a flat rating.boost takes a tier up
+
+
+def boosted_notes(cfg: dict, listing, verdict, near: tuple[str, int] | None) -> list[str]:
+    """The verdict's notes, for a flat in the orange that rating.boost takes a tier up (`near`) with a warning
+    first in place of the plain orange one: its tab says Match or Good, but it isn't in the red you're after.
+    For the card and the push; the verdict itself (in the database) keeps its own notes."""
+    if not near or placement(listing, cfg)[0] != "edge":
+        return verdict.notes
+    name, minutes = near
+    return [f"{BOOSTED_NOTE} (a tier up for being {minutes} min from {name})",
+            *(n for n in verdict.notes if n != ORANGE_NOTE)]
 
 
 def _trips(cfg: dict, store: Store, listing, place: dict | None) -> dict:
