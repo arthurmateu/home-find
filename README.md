@@ -371,7 +371,7 @@ it to start over. The photos and PDFs of flats you've applied to are in `data/ph
 All in `homefind/rules.py`. A flat that fails one of these is stored, so it
 isn't loaded again, but never shown (`--rejected` lists them, with why).
 **Hard rejects:** over budget (over `max_warm_rent`, 982 € warm; the warm rent is
-estimated from the cold rent at `extra_costs_per_sqm` if that's all there is), outside the
+estimated from the cold rent at `extra_costs_per_sqm`, 3.8 €/m², if that's all there is), outside the
 area (by postcode: `zip_codes` is the red area, `edge_zip_codes` the orange one round it,
 every other postcode is dropped outright; the portal's neighbourhood label,
 `names` / `edge_names`, only when there is no postcode), a title naming
@@ -384,7 +384,9 @@ furnished, WBS-only (unless `have_wbs`), co-op members-only (unless
 Detail pages are only loaded for ads that pass on what the search shows, so
 an ad rejected there (say "voll möbliert" in the title) keeps the search's
 data. Its rent is still checked: ImmoScout shows only the cold rent, so the
-warm rent is estimated from it ("warm ≈ … (estimated)" on the card).
+warm rent is estimated from it ("warm ≈ … (estimated)" on the card), at
+`precheck_extra_costs_per_sqm`, 2.5 €/m²: on the low side, so that a flat isn't
+dropped on a guess before its page, with the real warm rent, is loaded.
 
 **Streets worth paying more for** (`street_max_warm_rent`, none now): their own
 budget, and the score goes as much easier on their price. The street comes from

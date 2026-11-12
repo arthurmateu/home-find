@@ -20,7 +20,10 @@ have_wbs = false             # true = keep listings that need a Wohnberechtigung
 coop_member = false          # true = keep co-op offers marked "members only"
 reject_furnished = true      # furnished in Berlin ≈ temporary + overpriced
 include_senior_housing = false  # "Wohnen ab 50/60", Seniorenwohnungen
-extra_costs_per_sqm = 2.5    # to estimate warm rent when only cold rent is given
+# Nebenkosten + Heizung per m², to estimate the warm rent when only the cold rent is given:
+extra_costs_per_sqm = 3.8    # the median of ~1,000 ads that gave both, Nov 2026 (half of them 3.1–4.8)
+precheck_extra_costs_per_sqm = 2.5  # before the ad's page is loaded: on the low side, so a flat
+                             # isn't dropped on a guess before its real warm rent is known
 suspicious_below_eur_sqm = 10.0  # warm €/m²; new leases here are ~15–25 €/m²
 scam_threshold = 3           # scam points at which a listing is dropped (see homefind/rules.py)
 

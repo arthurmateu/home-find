@@ -17,7 +17,8 @@ DEFAULTS: dict = {
         "coop_member": False,
         "reject_furnished": True,
         "include_senior_housing": False,
-        "extra_costs_per_sqm": 2.5,
+        "extra_costs_per_sqm": 3.8,           # Nebenkosten + Heizung, to estimate the warm rent from the cold
+        "precheck_extra_costs_per_sqm": 2.5,  # the same before the ad's page is loaded (rules.evaluate)
         "suspicious_below_eur_sqm": 10.0,
         "scam_threshold": 3,
     },

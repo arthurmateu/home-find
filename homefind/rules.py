@@ -344,16 +344,18 @@ def evaluate(listing: Listing, cfg: dict, final: bool = True) -> Verdict:
     gets its detail page loaded, so if the search showed a rent (ImmoScout the
     cold, WG-Gesucht the warm), that rent is then judged as it would be on the
     detail page: a furnished flat at 960 € cold is over budget too (warm
-    estimated from the cold rent). Kleinanzeigen's listed price can be either,
-    so it isn't. Rejected listings are stored, so they aren't loaded again, but
-    never shown (`--rejected` lists them)."""
+    estimated from the cold rent, at precheck_extra_costs_per_sqm: on the low
+    side, so that a flat isn't dropped on a guess before its real warm rent is
+    known). Kleinanzeigen's listed price can be either, so it isn't. Rejected
+    listings are stored, so they aren't loaded again, but never shown
+    (`--rejected` lists them)."""
     v = _evaluate(listing, cfg, final)
     if not final and not v.ok and (listing.warm_rent is not None or listing.cold_rent is not None):
-        v = _evaluate(listing, cfg, final=True)
+        v = _evaluate(listing, cfg, final=True, precheck=True)
     return v
 
 
-def _evaluate(listing: Listing, cfg: dict, final: bool) -> Verdict:
+def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) -> Verdict:
     s, sig = cfg["search"], listing.signals
     v = Verdict()
     title, desc = listing.title or "", listing.description or ""
@@ -376,7 +378,8 @@ def _evaluate(listing: Listing, cfg: dict, final: bool) -> Verdict:
             warm = stated
             v.notes.append("warm rent taken from the description")
     if warm is None and final and listing.cold_rent:
-        warm = round(listing.cold_rent + (listing.size_sqm or 50) * s["extra_costs_per_sqm"])
+        rate = s["precheck_extra_costs_per_sqm"] if precheck else s["extra_costs_per_sqm"]
+        warm = round(listing.cold_rent + (listing.size_sqm or 50) * rate)
         v.notes.append(f"warm rent estimated from cold rent (~{warm:.0f} €)")
     v.warm = warm
     # Over budget is out: over a street's own budget on that street (street_max_warm_rent), else
