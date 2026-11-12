@@ -217,15 +217,18 @@ start (saved halfway through an edit, say) tries again every half minute.
   saves a month), and what the score gives points for besides price and size (balcony,
   kitchen, lift, garden, the floor, the quiet side, a park nearby, a verified or
   municipal landlord, and work, a supermarket or a station close enough for
-  its points) and ImmoScout Plus-only for now (fewer can apply); **Cons**, in red, the
+  its points), ImmoScout Plus-only for now (fewer can apply) and fibre at
+  1000 Mbit/s or more (see Internet, below); **Cons**, in red, the
   scam signs marked ⚠ (see Filtering), then what to know before going for it
   (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse, an estimated warm rent,
-  furnished, semi-basement, too residential, Altbau, ...); **Info**, how long
+  furnished, semi-basement, too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,
   whichever is quicker, and how far ("20 min by transport (5.4 km)"; in the
   place's own colour, its `pill`; within 20 minutes the time is in bold, and under Pros when it's worth points), and the
   nearest supermarket, U-Bahn, S-Bahn and bus stop (up to 30 minutes on foot;
-  hover for the name and metres), unless they're under Pros, then the rest
+  hover for the name and metres), unless they're under Pros, the internet
+  when it's neither a Pro nor a Con (fibre under 1000 Mbit/s; no fibre but
+  cable at 1000 Mbit/s, in orange: a warning), then the rest
   (private landlord, a street's own budget, on another site first, ...).
   The walks need the house, like the score's; with only the street or
   postcode known, work is "~" kilometres and minutes by public transport from there.
@@ -236,6 +239,27 @@ start (saved halfway through an edit, say) tries again every half minute.
   and your `[bonus] daily` place's), nothing else. Asked once per flat and
   kept in the database (table `trips`): the map's background thread asks about
   new ones after placing them, 30 at a time; `--geocode` does all of them.
+- **Internet** (a chip under Pros, Cons or Info, worth no points): the best
+  line at the flat, and on hover, the provider, the tariff and what it costs a
+  month, after the first contract months and on average over them with the
+  provider's offers. Fibre ("fibre 1000 Mbit/s") at 1000 Mbit/s or more is a
+  Pro, slower fibre is Info; with no fibre, cable at 1000 Mbit/s is a warning
+  (orange, under Info), and anything slower ("no fibre: DSL 250 Mbit/s") a Con.
+  With the house number known, it's from Check24's internet comparison, every
+  provider at that address (`internet.check24.de`'s own API, which gets the
+  address and nothing else; unofficial, and its terms don't allow automated use,
+  so it's a few requests a minute). Without one, or for an address Check24
+  doesn't know, it's "~", from the Bundesnetzagentur's Breitbandatlas: whether
+  most homes in the house's 100 m block, or in most blocks round the street or
+  postcode, can get fibre or 1000 Mbit/s (no provider or price; it's updated
+  twice a year, so it's a year or so behind on new fibre; it gets coordinates).
+  Asked once per address or spot and kept in the database (table `broadband`):
+  the map's background thread asks about new flats after placing them, 3 every
+  2 minutes (`PER_ROUND` in `homefind/broadband.py`), not hidden or offline ones;
+  `--geocode` does all of them. The
+  internet isn't part of the warm rent (since July 2024 landlords can't put
+  cable TV or internet in the Nebenkosten), so it doesn't count against
+  `max_warm_rent`.
 - **Too residential** (under Cons, worth no points) = 5 or fewer
   restaurants, takeaways, bars and the like within 300 m of the house, so a
   courier at 1am is one the neighbours notice. When only the postcode is
@@ -362,7 +386,7 @@ python3 -m homefind --only immoscout,kleinanzeigen
 python3 -m homefind --rejected 50    # what got filtered out, and why
 python3 -m homefind --recheck        # re-apply the rules after editing config.toml
 python3 -m homefind --check-offline  # look up every stored ad now and file away the offline ones
-python3 -m homefind --geocode        # place every listing on the map now (and fetch data/nearby.json, and the trips to work)
+python3 -m homefind --geocode        # place every listing on the map now (and fetch data/nearby.json, the trips to work, the internet)
 python3 -m homefind --no-push        # store + print, no notifications
 python3 -m homefind --casa           # upload the family page now and print its private link
 python3 -m homefind --casa-new-link  # replace that link (the old one stops working) and upload
@@ -426,7 +450,8 @@ ImmoScout24 ad turns up.
 
 - Sites change their markup; a source that breaks logs an error and the others keep running. Most parsers are ~50 lines in `homefind/sources/`.
 - The ImmoScout24 app API is unofficial. If it stops working, set up a saved search with e-mail alerts on immobilienscout24.de.
-- Automated access is against most portals' terms; the request rate above is kept low, keep it to personal use.
+- Automated access is against most portals' terms (Check24's too, for the internet chip); the request rate above is kept low, keep it to personal use.
+- The internet chip's Check24 lookups use the API behind its comparison page, which can change without notice; until it's fixed, cards fall back to the Breitbandatlas ("~").
 - Full auto and Autofill + send send messages from your ImmoScout24 account under your name. ImmoScout may not like automated contact requests: keep `max_per_day` low.
 - The contact form is filled in by its labels, as they are on screen; if a site renames one, update `apply.toml` (or `SAME` in `homefind/apply.user.js`, for an English or Immowelt name). If the helper stops filling in or noticing sends altogether, the site changed the page: `homefind/apply.user.js` needs a look.
 - Many good ImmoScout listings are "Plus members only" for their first days; the push says so.

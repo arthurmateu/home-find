@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import config
 from .app import Loop, check_offline, recheck, run_once, seconds_until_due
-from . import casa, geo, keep, nearby, transit, update, web
+from . import broadband, casa, geo, keep, nearby, transit, update, web
 from .apply import Applier
 from .net import Fetcher
 from .notify import Notifier, print_reject
@@ -40,7 +40,8 @@ def main(argv=None) -> int:
                     help="look up every stored ad now and file away the ones taken offline "
                          "(--loop only does a few per check)")
     ap.add_argument("--geocode", action="store_true",
-                    help="place every listing on the map now (--loop and --serve do it bit by bit)")
+                    help="place every listing on the map now, and look up its trips to work and its internet "
+                         "(--loop and --serve do it bit by bit)")
     ap.add_argument("--casa", action="store_true", help="upload the family page now and print its private link")
     ap.add_argument("--casa-new-link", action="store_true",
                     help="replace the family page's private link (the old one stops working), and upload it")
@@ -104,6 +105,8 @@ def main(argv=None) -> int:
         if (cfg.get("bonus") or {}).get("daily"):
             print("asking how long work takes by public transport from each (about one a second)...")
             print(f"{transit.fill(cfg, store, geo.homes(cfg, store), Fetcher(delay=1))} trips looked up")
+        print("asking what internet each can get (Check24, else the Breitbandatlas; a few a minute)...")
+        print(f"{broadband.fill(geo.spots(cfg, store), store, Fetcher(delay=3))} internet lookups")
         return 0
     if not notifier.configured and not (args.dry_run or args.no_push):
         log.warning("no notification channel configured; matches only show in the console and the web UI")

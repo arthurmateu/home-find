@@ -132,7 +132,7 @@ def build() -> str:
 def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: apply.Applier | None = None,
             updater: update.Updater | None = None) -> dict:
     now = datetime.now()
-    places, trips = store.places(), store.trips()
+    places, trips, nets = store.places(), store.trips(), store.broadband()
     listings = []
     for flat in flats(cfg, store):
         row = flat[0]
@@ -169,7 +169,8 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "score": score,
             "band": band(score),
             "why": [list(p) for p in parts],  # [points, label, chip, in_info]
-            "info": info(cfg, listing, place, trips),  # [chip, full text, pro, pill, quick]: work, the nearest supermarket and stations
+            # [chip, full text, row, pill, quick]: work, the nearest supermarket and stations, the internet
+            "info": info(cfg, listing, place, trips, nets),
             "warm": verdict.warm or listing.warm_rent,
             "size": listing.size_sqm,
             "posted": stamp(posted) if posted else first_seen,

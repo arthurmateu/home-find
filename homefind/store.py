@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS places (q TEXT PRIMARY KEY, lat REAL, lon REAL, preci
                                    radius REAL, at TEXT);
 -- Trips by public transport (see transit.py), misses included (minutes NULL) so they aren't asked again.
 CREATE TABLE IF NOT EXISTS trips (q TEXT PRIMARY KEY, minutes INTEGER, how TEXT, at TEXT);
+-- The best internet at an address or spot (see broadband.py), as JSON; 'null' for an address Check24 doesn't know.
+CREATE TABLE IF NOT EXISTS broadband (q TEXT PRIMARY KEY, data TEXT, at TEXT);
 """
 
 
@@ -241,6 +243,14 @@ class Store:
         t = trip or {}
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO trips VALUES (?, ?, ?, ?)", (q, t.get("minutes"), t.get("how"), stamp()))
+
+    def broadband(self) -> dict[str, dict | None]:
+        """Every address or spot asked about: broadband key -> Check24's offers or the atlas's blocks, or None."""
+        return {q: json.loads(data) for q, data in self.db.execute("SELECT q, data FROM broadband")}
+
+    def save_broadband(self, q: str, data: dict | None) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO broadband VALUES (?, ?, ?)", (q, json.dumps(data, ensure_ascii=False), stamp()))
 
     def meta_get(self, k: str) -> str | None:
         row = self.db.execute("SELECT v FROM meta WHERE k = ?", (k,)).fetchone()

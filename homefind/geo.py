@@ -5,7 +5,8 @@ Looked up on OpenStreetMap's Nominatim, at most one request every second or so
 as its usage policy asks, and kept in the database (table `places`), so each
 address is only asked once. While the web UI runs, a background thread places
 new listings every couple of minutes, and then asks how long work takes from
-them by public transport (transit.py); `--geocode` does everything at once.
+them by public transport (transit.py) and what internet they can get
+(broadband.py); `--geocode` does everything at once.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import threading
 import time
 from urllib.parse import urlencode
 
-from . import nearby, rating, transit
+from . import broadband, nearby, rating, transit
 from .net import OSM_UA, Blocked, Fetcher
 from .store import Store
 from .util import street_of
@@ -123,6 +124,15 @@ def homes(cfg: dict, store: Store) -> list[tuple[float, float]]:
     return [rating.spot(listing, place) or (place["lat"], place["lon"]) for listing, place in found if place]
 
 
+def spots(cfg: dict, store: Store) -> list[tuple]:
+    """(listing, place, house) for the listings shown, in _shown's order, but not ones hidden or
+    taken offline: geo.locate's place and rating.spot's house, each None until known. What
+    broadband.fill goes by."""
+    places = store.places()
+    found = ((r.listing, locate(r.listing, places)) for r in _shown(cfg, store) if r.status != "hidden" and not r.gone)
+    return [(listing, place, rating.spot(listing, place)) for listing, place in found]
+
+
 def coverage(cfg: dict, store: Store) -> tuple[int, int]:
     """(listings on the map, listings shown)."""
     places = store.places()
@@ -132,11 +142,13 @@ def coverage(cfg: dict, store: Store) -> tuple[int, int]:
 
 def start(cfg: dict) -> threading.Thread:
     """Places new listings in the background, every EVERY_SECONDS, asks how long work takes
-    from them by public transport, and keeps nearby.py's stations and such up to date."""
+    from them by public transport and what internet they can get, and keeps nearby.py's
+    stations and such up to date."""
     def run():
         geocoder, planner = Geocoder(), Fetcher(delay=1)  # transport.rest takes up to 100 a minute
+        nets = Fetcher(delay=3)  # Check24 and the Breitbandatlas: a few a minute
         nearby_after = 0.0  # after a failed fetch, give Overpass an hour
-        transit_after = 0.0
+        transit_after = broadband_after = 0.0
         while True:
             wait = EVERY_SECONDS
             if time.monotonic() >= nearby_after:
@@ -168,6 +180,15 @@ def start(cfg: dict) -> threading.Thread:
                         log.warning("map: couldn't look up trips by public transport (%s); trying again in %d min",
                                     e, later // 60)
                         transit_after = time.monotonic() + later
+                if time.monotonic() >= broadband_after:
+                    try:
+                        n = broadband.fill(spots(cfg, store), store, nets, limit=broadband.PER_ROUND)
+                        if n:
+                            log.info("map: looked up the internet %d time%s", n, "s" * (n > 1))
+                    except Exception as e:  # noqa: BLE001 - the card does without until it works
+                        later = 3600 if isinstance(e, Blocked) else 600
+                        log.warning("map: couldn't look up the internet (%s); trying again in %d min", e, later // 60)
+                        broadband_after = time.monotonic() + later
             time.sleep(wait)
 
     t = threading.Thread(target=run, name="geo", daemon=True)

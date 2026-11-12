@@ -31,7 +31,7 @@ import re
 from datetime import datetime
 from typing import NamedTuple
 
-from . import nearby, transit
+from . import broadband, nearby, transit
 from .models import Listing
 from .rules import ABLOESE, Verdict, on_street, street_budget
 from .util import parse_published
@@ -396,15 +396,17 @@ def _far(metres: float) -> str:
     return f"{round(metres, -1):.0f} m" if metres < 950 else f"{metres / 1000:.1f} km"
 
 
-def info(cfg: dict, listing: Listing, place: dict | None,
-         trips: dict | None = None) -> list[tuple[str, str, bool, str, bool]]:
+def info(cfg: dict, listing: Listing, place: dict | None, trips: dict | None = None,
+         nets: dict | None = None) -> list[tuple[str, str, str, str, bool]]:
     """How long each [bonus] daily place (work) takes, on foot or by public transport (`trips`:
-    Store.trips), whichever is quicker; and the nearest supermarket, U-Bahn, S-Bahn and bus stop
-    on foot, whatever the score makes of it. As (chip, full text, pro, pill, quick): `pro`, close enough
-    to be a plus (work: QUICK_MINUTES or less, and worth points), so the card has it under Pros,
-    else under Info; `pill`, the daily place's colour on the card; `quick`, work QUICK_MINUTES or
-    less away, which the card puts in bold. The supermarket and stations need the house (see spot); with only
-    the street or postcode known, work is measured from there, marked "~"."""
+    Store.trips), whichever is quicker; the nearest supermarket, U-Bahn, S-Bahn and bus stop
+    on foot, whatever the score makes of it; and the best internet there (`nets`: Store.broadband,
+    see broadband.note). As (chip, full text, row, pill, quick): `row`, "pro" when it's close enough
+    to be a plus (work: QUICK_MINUTES or less, and worth points), so the card has it under Pros, "con"
+    for under Cons, else "" for Info; `pill`, the daily place's colour on the card, or "warn" for
+    orange; `quick`, work QUICK_MINUTES or less away, which the card puts in bold. The supermarket and
+    stations need the house (see spot); with only the street or postcode known, work is measured from
+    there, marked "~"."""
     at = spot(listing, place)
     rough = None if at or not place else (place["lat"], place["lon"])
     out = []
@@ -422,20 +424,23 @@ def info(cfg: dict, listing: Listing, place: dict | None,
             full += (" (only the street is known, so from somewhere along it)" if place["precision"] == "street"
                      else " (only the area is known, so from its middle)")
         quick = known and c.minutes <= QUICK_MINUTES
-        out.append((chip, full, quick and daily_points(daily) > 0, daily.get("pill", ""), quick))
+        out.append((chip, full, "pro" if quick and daily_points(daily) > 0 else "", daily.get("pill", ""), quick))
     for kinds, what, close in ((("supermarket",), "supermarket", SHOP_MINUTES), (("U",), "U-Bahn", RAIL_MINUTES),
                                (("S",), "S-Bahn", RAIL_MINUTES), (("bus",), "bus stop", STOP_MINUTES)):
         if not at or not nearby.known(cfg, kinds):
             continue
         found = nearby.walk(cfg, *at, kinds, INFO_MINUTES)
         if not found:
-            out.append((f"no {what} within {INFO_MINUTES} min", f"no {what} within {INFO_MINUTES} min on foot", False, "", False))
+            out.append((f"no {what} within {INFO_MINUTES} min", f"no {what} within {INFO_MINUTES} min on foot", "", "", False))
             continue
         minutes, name, _, metres = found
         chip = name if what in ("U-Bahn", "S-Bahn") else what.split()[0]  # "U Wilmersdorfer Straße", "bus"
         full = f"{what} {name}" if what in ("supermarket", "bus stop") and name else name or f"a {what}"
         out.append((f"{chip} {minutes} min", f"{full}: about {minutes} min on foot ({_far(metres)} in a straight line)",
-                    minutes <= close, "", False))
+                    "pro" if minutes <= close else "", "", False))
+    net = broadband.note(listing, place, at, nets or {})
+    if net:
+        out.append((*net, False))
     return out
 
 

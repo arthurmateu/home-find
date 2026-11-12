@@ -150,6 +150,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
 /* [bonus] daily places' own colours (their pill), whichever row they're in */
 .chip.pill-blue { background: var(--pill-blue); color: var(--pill-blue-ink); }
 .chip.pill-light-blue { background: var(--pill-light-blue); color: var(--pill-light-blue-ink); }
+.chip.warn { background: var(--warn-bg); color: var(--warn); }  /* a warning, not a con: no fibre, but cable at 1 Gbit/s */
 /* The notes, summed up: a row per group, its name beside its chips. */
 .notes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; align-items: baseline; }
 .notes .group { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
@@ -518,8 +519,9 @@ function shortNote(t) {
 }
 // The notes on a card, in three rows. Pros: what the score gives points for besides price and size, and a
 // good deal (the work, supermarket and stations close enough for it, see rating.info; the score's chips, see
-// rating.Part). Cons, in red: the scam signs (marked ⚠), then what to know before going for it. Info: how
-// far work, the supermarket and the stations are otherwise, then the rest.
+// rating.Part; fibre at 1000 Mbit/s or more, see broadband.note). Cons, in red: the scam signs (marked ⚠), then
+// what to know before going for it (no fibre, and nothing at 1000 Mbit/s). Info: how far work, the supermarket and
+// the stations are otherwise, the internet otherwise (no fibre but cable at 1000 Mbit/s in orange), then the rest.
 // A private landlord (no company behind the ad) comes first among Cons after the ⚠ ones, in bold unless the
 // site verified their identity (only ImmoScout24 does). Older verdicts say just "private landlord": the
 // verified note beside it tells.
@@ -542,8 +544,8 @@ function noteGroups(l) {
   if (boosted) cons.push([boosted.slice(10), `In the orange area, not the red: ${boosted.replace(/^.*\((.*)\)$/, "$1")}`, "", true]);
   const landlord = privateLandlord(l);
   if (landlord) cons.push(landlord);
-  for (const [short, full, pro, pill, quick] of l.info)
-    (pro ? pros : info).push([short, full, PILLS.has(pill) ? `pill-${pill}` : "", quick]);
+  for (const [short, full, row, pill, quick] of l.info)  // row: "pro", "con" or "" (rating.info)
+    (row === "pro" ? pros : row === "con" ? cons : info).push([short, full, PILLS.has(pill) ? `pill-${pill}` : pill === "warn" ? "warn" : "", quick]);
   for (const [p, t, c, inInfo] of l.why) if (c && !inInfo) (p > 0 ? pros : cons).push([c, t]);
   for (const t of l.notes) {  // same as an ad that's on this card: no news
     if (l.ads.some((a) => t.endsWith(`same rent/size/postcode as ${a.url}`)) || t.startsWith("private landlord") || t === boosted) continue;
