@@ -301,6 +301,11 @@ class Store:
         with self.db:
             return self.db.execute("UPDATE replies SET dismissed = ? WHERE id = ?", (int(dismissed), id)).rowcount == 1
 
+    def forget_replies(self) -> int:
+        """Every reply but the dismissed ones (see replies._again); how many."""
+        with self.db:
+            return self.db.execute("DELETE FROM replies WHERE dismissed = 0").rowcount
+
     def reply_threads(self) -> dict[str, str]:
         """Mail thread -> the ad a mail in it was matched to (dismissed ones don't count)."""
         return {t: k for t, k in self.db.execute("SELECT thread, key FROM replies WHERE thread IS NOT NULL AND dismissed = 0"

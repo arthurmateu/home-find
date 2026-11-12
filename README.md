@@ -367,7 +367,12 @@ application (at most `days_back`, 90 days).
   **Not this flat** on a reply takes it off the card and puts the stage back.
 - **What it says** is read from its own words, in German or English, by the
   patterns in `homefind/replies.py` (`SAYS`). A reply it got wrong: set the stage
-  by hand. A phone call or WhatsApp message it can't see: likewise.
+  by hand. A phone call or WhatsApp message it can't see: likewise. When those
+  patterns change (`RULES` goes up), homefind reads the mailbox again with them
+  by itself: the stages its replies set go back first, unless you've set
+  another since, and Not this flat stays said. ImmoScout24's "Neue Nachricht"
+  mails don't carry the message itself, only a link to it on ImmoScout24, so
+  those are a plain Reply.
 
 Setting it up, once (Gmail):
 

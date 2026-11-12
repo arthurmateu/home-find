@@ -174,6 +174,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .reply .said { margin: 0 8px; padding-left: 10px; border-left: 3px solid var(--line); white-space: pre-line;
                overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
 .reply .said.none { color: var(--muted); }
+.reply .said a { color: var(--accent); }
 .reply .found { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 8px 8px; color: var(--muted); font-size: 12px; }
 .reply .found a { color: var(--accent); font-weight: 600; }
 .reply .found .linkish { font-size: 12px; margin-left: auto; }
@@ -667,6 +668,9 @@ const REPLY_TIPS = {
   reply: "An answer that's none of the others",
   auto: "Sent by a machine (\"Ihre Anfrage ist eingegangen\"): it doesn't count as an answer",
 };
+// Its links, to follow (ImmoScout24's message itself is only on ImmoScout24: "Nachrichtenverlauf anzeigen").
+const linked = (text) => esc(text).replace(/https?:\/\/(?:(?!&quot;|&#39;|&gt;|&lt;)[^\s\])])+/g,
+  (u) => `<a href="${u}" target="_blank" rel="noopener">${u.length > 60 ? `${u.slice(0, 57)}…` : u}</a>`);
 function replyList(l) {
   if (!l.replies.length) return "";
   return `<div class="replies">${l.replies.map((r) => {
@@ -678,7 +682,7 @@ function replyList(l) {
       `<summary><span class="chip ${cls}" title="${esc(REPLY_TIPS[r.kind] + auto)}">${esc(label)}</span>` +
       `<span class="who" title="${esc(r.sender)}">${esc(who)}</span><span class="on-day" title="${esc(when(r.at))}">${esc(day(r.at))}</span>` +
       `<span class="subject">${esc(r.subject || "(no subject)")}</span></summary>` +
-      `<p class="said${r.text ? "" : " none"}">${esc(r.text || "No text of its own: open it in Gmail.")}</p>` +
+      `<p class="said${r.text ? "" : " none"}">${r.text ? linked(r.text) : "No text of its own: open it in Gmail."}</p>` +
       `<p class="found">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Open in Gmail ↗</a>` : ""}` +
       `<span>Found by: ${esc(r.why.join(" · "))}</span>` +
       `<button class="linkish" data-act="not-this-flat" data-id="${esc(r.id)}" title="Takes it off this card, and puts the ` +

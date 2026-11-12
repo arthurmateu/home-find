@@ -52,6 +52,7 @@ KINDS = ("viewing", "turned_down", "asks", "reply", "auto")
 STAGE_OF = {"viewing": "viewing", "turned_down": "turned_down", "asks": "replied", "reply": "replied"}  # auto: none
 RANK = {None: 0, "replied": 1, "viewing": 2, "turned_down": 3, "got_it": 4}  # a stage only moves up this
 PUSHED = {"viewing": "📅 Viewing", "turned_down": "✗ Turned down", "asks": "✍ They want something", "reply": "↩ Reply"}
+RULES = 2              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads
 EARLY = timedelta(minutes=10)     # a mail this long before you applied can still be about it (clocks differ)
@@ -64,8 +65,8 @@ BATCH = 100            # mails whose headers are fetched in one go
 MAX_SIZE = 15_000_000  # bigger mails (attachments) are read by their headers only
 TEXT_CHARS = 4000      # of a reply's own words, kept for its card
 
-PORTAL = re.compile(r"[@.](immobilienscout24|is24|immowelt|immonet|kleinanzeigen|ebay-kleinanzeigen|wg-gesucht|"
-                    r"inberlinwohnen)\.de$", re.I)
+PORTAL = re.compile(r"[@.]((immobilienscout24|is24|immowelt|immonet|kleinanzeigen|ebay-kleinanzeigen|wg-gesucht|"
+                    r"inberlinwohnen)\.de|ohne-makler\.net)$", re.I)
 # A portal's mail is news when its subject says it's a message (or about a viewing), and not one of its own.
 PORTAL_NEWS = re.compile(r"nachricht|antwort|geantwortet|gemeldet|message|repl(y|ied)|besichtigung|termin|einladung|"
                          r"absage|zusage", re.I)
@@ -78,13 +79,14 @@ WORDS = ("wohnung", "wohnungen", "besichtigung", "besichtigungstermin", "anfrage
          "mietinteressent", "mietinteressenten", "objekt", "mietobjekt", "termin", "miete", "mietvertrag", "vermietung",
          "vermieter", "unterlagen", "selbstauskunft", "absage", "expose", "immobilienscout24", "immowelt", "kleinanzeigen",
          "wg-gesucht", "apartment", "flat", "viewing", "rental", "landlord")
-NOREPLY = re.compile(r"^(no-?reply|do-?not-?reply|donotreply|noreply|notifications?|mailer|system|automat)", re.I)
+NOREPLY = re.compile(r"^(no[-_]?reply|do[-_]?not[-_]?reply|donotreply|notifications?|mailer|system|automat)", re.I)
+AUTOREPLY = re.compile(r"^auto[-_]?reply@", re.I)  # a portal passing on a landlord's auto-reply (ImmoScout24's autoreply@)
 # Words in a landlord's name that say nothing about which landlord it is.
 STOP = set("""gmbh mbh co kg ag se ohg gbr ek e k und the of immobilien immobilie immobiliengesellschaft immobilienmanagement
 immobilienvertrieb hausverwaltung hausverwaltungsgesellschaft haeuserverwaltung verwaltung verwaltungsgesellschaft
 management property properties group germany deutschland berlin herr frau dr dipl kfm c o nachf real estate service
 kundenservice grundstuecksgesellschaft gesellschaft mit beschraenkter haftung wohnungsbau aktiengesellschaft inseriert
-auf net de com vermieter vermietung consulting company partner holding invest deutsche wohnen wohnungen gmail gmx web
+auf net de com ohne makler vermieter vermietung consulting company partner holding invest deutsche wohnen wohnungen gmail gmx web
 outlook hotmail yahoo googlemail icloud mail email info noreply no reply kontakt team""".split())
 
 DAY = r"\b\d{1,2}\.\s?\d{1,2}\.(\d{2,4})?|\b\d{1,2}\.\s?(januar|februar|märz|april|mai|juni|juli|august|september|" \
@@ -99,14 +101,16 @@ SAYS = {
         rf"nicht mehr (verfügbar|frei|zu vermieten|vakant|zur verfügung)|"
         rf"(für|zugunsten)\s+{W}{{0,3}}(bewerber|interessent|mieter|mietinteressent|kandidat)\w*\s+{W}{{0,2}}entschieden|"
         rf"(leider|müssen|muss)\s+{W}{{0,5}}(absage|absagen)|absage (für|zu|bezüglich|auf)\b|"
-        rf"nicht (weiter )?berücksichtig|kein\w*\s+{W}{{0,2}}(besichtigungs)?termin\w*\s+{W}{{0,3}}(an)?bieten|"
+        rf"nicht (weiter )?berücksichtig|"
+        rf"kein\w*\s+{W}{{0,2}}(besichtigungs)?termin\w*\s+{W}{{0,3}}(mehr\s+)?(anbieten|bieten|vergeben|geben|machen)|"
+        rf"(ist|wurde)\s+{W}{{0,3}}(bereits\s+)?reserviert|"
         rf"(vermietung|vergabe|auswahl) (ist |wurde )?(bereits )?abgeschlossen|"
         rf"no longer available|already (been )?(rented|let|taken)|decided (to go )?(with|for) (another|other|a different)|"
         rf"unfortunately,? (we|i) (can ?not|cannot|won't|are unable|have to decline)", re.I),
     # a viewing: an invitation, a day for it, or a time to book
     "viewing": re.compile(
         rf"(lade|laden|möchte|möchten|dürfen)\s+{W}{{0,4}}(zu|zur|zu einer)\s+{W}{{0,2}}besichtigung|"
-        rf"einladung\s+{W}{{0,2}}(zu|zur)\s+{W}{{0,2}}besichtigung|besichtigungseinladung|"
+        rf"einladung\s+{W}{{0,2}}(zu|zur|zum)\s+{W}{{0,2}}besichtigung|besichtigungseinladung|"
         rf"besichtigung\w*:?\s+{W}{{0,6}}(am|um|findet|statt)\b|"
         rf"termin\w*\s+{W}{{0,3}}(zur|für die|für eine)\s+besichtigung|"
         rf"(wohnung|räume|objekt|ihnen|dir)\s+{W}{{0,3}}(gerne?\s+)?(zeigen|besichtigen|ansehen|anschauen)|"
@@ -119,7 +123,9 @@ SAYS = {
         r"selbstauskunft|schufa|bonität|gehalts(nachweis|abrechnung|bescheinigung)|einkommensnachweis|lohnabrechnung|"
         r"verdienstbescheinigung|unterlagen|nachweise|ausweiskopie|mietschuldenfreiheit|vormieterbescheinigung|"
         r"(?<!kontakt)(?<!widerrufs)formular|fragebogen|interessentenbogen|bewerberbogen|registrier|vervollständig|"
-        r"hochladen|ausfüllen|füllen sie|bestätigen sie|bitte bestätige|proof of income|payslips|"
+        r"hochladen|ausfüllen|füllen sie|bestätigen sie|bitte bestätige|anfrage abschließen|"
+        r"fehlenden? (angaben|informationen|unterlagen)|weitere (angaben|informationen) (über|von|zu) (ihnen|sie|ihrer)|"
+        r"angaben (zu )?(machen|ergänzen)|proof of income|payslips|complete your (\S+ ){0,2}(inquiry|application|profile)|"
         r"\b(send|upload|provide|submit)\s+(\S+\s+){0,3}documents|fill (in|out)|questionnaire|\bplease register|"
         r"\bregister (now|here|for|on|at|with)\b", re.I),
 }
@@ -127,7 +133,8 @@ WHEN = rf"(?<!vom )(?<!from )(?<!seit )(?:{DAY})"  # not "Ihre Anfrage vom 12.11
 SEE = r"besichtigung\w*|besichtigen|\bzeigen?\b|ansehen|anschauen|anzusehen|anzuschauen|vorbeikommen|viewing"
 NEAR_DAY = re.compile(rf"({SEE})[^\n]{{0,120}}?{WHEN}|{WHEN}[^\n]{{0,120}}?({SEE})", re.I)
 # A sentence that only says what might happen ("sobald ein Termin feststeht, melden wir uns") says nothing yet.
-MAYBE = re.compile(r"\b(sobald|falls|wenn|ob) (wir|ein|eine|einer|der|die|das|sich|es)\b|\bmelden (wir|uns)\b|"
+MAYBE = re.compile(r"\b(sobald|falls|wenn|ob|bevor|sofern) (wir|ein|eine|einer|der|die|das|sich|es)\b|"
+                   r"\bsollten? (wir|sie|es|sich)\b|\bmelden (wir|uns)\b|"
                    r"\bwerden (wir )?(uns|ihnen|dir)\b|in kürze|zeitnah|\b(if|once|as soon as) (we|a|the|it)\b|"
                    r"\bwill (contact|get back)|\bget back to you", re.I)
 AUTOMATIC = re.compile(
@@ -135,7 +142,10 @@ AUTOMATIC = re.compile(
     r"eingangsbestätigung)|auto-?reply|eingangsbestätigung|(anfrage|nachricht|bewerbung|e-?mail|interesse)\s+(ist |wurde )?"
     r"(bei uns |gut |erfolgreich )?(eingegangen|erhalten|angekommen)|(haben|habe) (ihre|deine) (\S+ )?(anfrage|nachricht|"
     r"bewerbung|e-?mail) (\S+ )?erhalten|automated (message|reply|e-?mail)|we (have )?received your|do not reply|"
-    r"nicht auf diese (e-?mail|nachricht) antworten", re.I)
+    r"nicht auf diese (e-?mail|nachricht) antworten|"
+    r"(anfrage|bewerbung)\w*\s+(\S+\s+){0,3}(zu )?(prüfen|sichten|bearbeiten)|(prüfen|sichten|bearbeiten)\s+(\S+\s+){0,3}"
+    r"(anfrage|bewerbung)|nicht (immer )?allen\s+(\S+\s+)?interessent|um (etwas |noch etwas )?geduld|"
+    r"keine (\S+ )?rückmeldung erhalten", re.I)
 QUOTE = re.compile(r"^\s*(am\s.{4,140}\sschrieb\b|on\s.{4,140}\swrote\b|-{2,}\s*(ursprüngliche nachricht|original message|"
                    r"weitergeleitete nachricht|forwarded message)|_{8,}\s*$)", re.I)
 HEADER_LINE = re.compile(r"\s*(gesendet|sent|datum|date|an|to|betreff|subject|cc):", re.I)
@@ -332,8 +342,9 @@ def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str]) ->
     return points, 30 * theirs, why + [THEIRS] * theirs
 
 
-def match(flats: list[Flat], mail: Mail, threads: dict[str, str]) -> tuple[Flat | None, list[str]]:
-    """The flat a mail is about, and why it's that one; or None, and why not (empty: it names none)."""
+def match(flats: list[Flat], mail: Mail, threads: dict[str, str], automatic: bool = False) -> tuple[Flat | None, list[str]]:
+    """The flat a mail is about, and why it's that one; or None, and why not (empty: it names none). A machine's mail
+    has to name it: its mails about different flats look alike, and Gmail puts those in one thread."""
     sender = _words(mail.sender.replace("@", " ").replace(".", " "))
     streets, folded = street_key(mail.hay), _fold(mail.hay)
     scored = []  # [what it says, who sent it, why, flat]
@@ -354,7 +365,7 @@ def match(flats: list[Flat], mail: Mail, threads: dict[str, str]) -> tuple[Flat 
         said, by, why, f = max(sure, key=lambda s: (s[0] + s[1], s[3].since <= mail.at, s[3].since))
         return f, why
     # A reply in a thread that started with one about the flat. Not a portal's: theirs all look alike.
-    key = None if mail.portal else threads.get(mail.thread)
+    key = None if mail.portal or automatic else threads.get(mail.thread)
     f = next((f for f in flats if key in f.keys), None)
     return (f, ["in the thread of an earlier reply about it"]) if f else (None, [])
 
@@ -363,16 +374,18 @@ def match(flats: list[Flat], mail: Mail, threads: dict[str, str]) -> tuple[Flat 
 
 def kind(mail: Mail) -> tuple[str, bool]:
     """KINDS' word for what a mail says, and whether it was sent by a machine (see STAGE_OF)."""
-    automatic = not mail.portal and bool(AUTOMATIC.search(mail.own) or NOREPLY.match(mail.address))
+    automatic = bool(AUTOREPLY.match(mail.address)) or (
+        not mail.portal and bool(AUTOMATIC.search(mail.own) or NOREPLY.match(mail.address)))
     if re.match(r"\s*(re:\s*)?absage\b", mail.subject, re.I):
         return "turned_down", automatic
-    said = [s for s in re.split(r"(?<=[!?])\s+|\n+|(?<=[^\d\s.]{2}\.)\s+", f"{mail.subject}\n{mail.own}")
+    text = re.sub(r"[ \t]*\n[ \t]*(?!\n)", " ", mail.own)  # lines wrapped mid-sentence, joined
+    said = [s for s in re.split(r"(?<=[!?])\s+|\n+|(?<=[^\d\s.]{2}\.)\s+", f"{mail.subject}\n{text}")
             if not MAYBE.search(s)]
     pairs = [" ".join(said[i:i + 2]) for i in range(len(said))]  # a day for it can be in the next sentence
     for k in ("turned_down", "viewing"):
         if any(SAYS[k].search(s) for s in said) or (k == "viewing" and any(NEAR_DAY.search(s) for s in pairs)):
             return k, automatic
-    if SAYS["asks"].search(mail.own):
+    if SAYS["asks"].search(f"{mail.subject}\n{mail.own}"):
         return "asks", automatic
     return ("auto" if automatic else "reply"), automatic
 
@@ -582,6 +595,8 @@ def check(cfg: dict, store: Store, notifier: Notifier | None = None, dry_run: bo
             raise imaplib.IMAP4.error(f"couldn't open {folder}")
         validity, uidnext = _code(imap, "UIDVALIDITY"), _code(imap, "UIDNEXT")
         gmail = "X-GM-EXT-1" in imap.capabilities
+        if not dry_run and store.meta_get("replies_rules") != str(RULES):
+            _again(cfg, store)
         saved = json.loads(store.meta_get("replies_uid") or "null")
         first = dry_run or not saved or saved.get("validity") != validity or saved.get("folder") != folder
         if first:
@@ -608,6 +623,33 @@ def check(cfg: dict, store: Store, notifier: Notifier | None = None, dry_run: bo
         except (imaplib.IMAP4.error, OSError):
             pass
     return found
+
+
+def _again(cfg: dict, store: Store) -> None:
+    """The rules changed (RULES): every reply is forgotten, to be read again with them (as the first time: nothing's
+    pushed), and the stages they set go back to what they were, unless you set another since. Not this flat stays
+    said: those replies are kept, and so not taken again."""
+    from . import web
+    mail = store.replies()
+    undone = 0
+    for rows in web.flats(cfg, store):
+        keys = [r.listing.key for r in rows]
+        moved = sorted((r for k in keys for r in mail.get(k, []) if r["stage_set"] and not r["dismissed"]), key=lambda r: r["at"])
+        now = before = next((r.stage for r in rows if r.stage), None)
+        for r in reversed(moved):  # unwound while it's still where they left it
+            if before != r["stage_set"]:
+                break
+            before = r["stage_before"]
+        if before != now:
+            undone += 1
+            for k in keys:
+                store.set_stage(k, before)
+    forgotten = store.forget_replies()
+    store.meta_set("replies_uid", "null")
+    store.meta_set("replies_rules", str(RULES))
+    if forgotten:
+        log.info("replies: the rules changed; reading the mailbox again (%d replies forgotten, %d stages put back)",
+                 forgotten, undone)
 
 
 def _one(cfg, store, imap, head: Head, todo, threads, mine, addresses, earliest, first, dry_run, notifier, seen) -> list[dict]:
@@ -638,12 +680,12 @@ def _one(cfg, store, imap, head: Head, todo, threads, mine, addresses, earliest,
         mail = parse(raw, mine, head.thread)
     except Exception as e:  # noqa: BLE001 - one odd mail mustn't stop the rest
         return said(f"couldn't read it ({type(e).__name__}: {e})")
-    f, why = match(todo, mail, threads)
+    k, automatic = kind(mail)
+    f, why = match(todo, mail, threads, automatic)
     if not f:
         return said(f"not about a flat you applied to{': ' + why[0] if why else ''}")
     if mail.portal and mail.at - f.since < COPY and sum(bool(s.search(mail.hay)) for s in mine) * 2 >= max(len(mine), 1):
         return said("the portal's copy of your message")
-    k, automatic = kind(mail)
     rows = [store.row(key) or r for key, r in zip(f.keys, f.rows)]
     before = next((r.stage for r in rows if r.stage), None)
     stage = stage_for(k, automatic)
