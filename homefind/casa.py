@@ -76,6 +76,7 @@ SAID = [
     (r"Nachmieter", "Nachmieter: o dono ainda precisa aceitar"),
     (r"asks for Ablöse", "Pede Ablöse"),
     (r"warm rent estimated", "Warmmiete estimada"),
+    (r"all-in rent", "Aluguel com tudo incluído"),
     (r"partly furnished", "Parcialmente mobiliado"),
     (r"furnished", "Mobiliado"),
     (r"WBS", "Precisa de WBS"),

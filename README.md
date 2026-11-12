@@ -387,6 +387,11 @@ data. Its rent is still checked: ImmoScout shows only the cold rent, so the
 warm rent is estimated from it ("warm ≈ … (estimated)" on the card), at
 `precheck_extra_costs_per_sqm`, 2.5 €/m²: on the low side, so that a flat isn't
 dropped on a guess before its page, with the real warm rent, is loaded.
+ImmoScout24's Gesamtmiete is the Kaltmiete plus the Nebenkosten and heating the
+ad lists; when it's no more than the Kaltmiete, the ad left those out, so the
+warm rent comes from the text ("Die Warmmiete beträgt 620 €"), or is the rent
+asked when the text says it's all-in ("Pauschalmiete", "in der Miete sind alle
+Kosten enthalten"), else it's estimated.
 
 **Streets worth paying more for** (`street_max_warm_rent`, none now): their own
 budget, and the score goes as much easier on their price. The street comes from

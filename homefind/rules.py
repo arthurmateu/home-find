@@ -155,6 +155,13 @@ NACHMIETER = _rx(r"nachmieter")
 ABLOESE = _rx(r"ablöse|abstandszahlung|\babstand\b|\d{3,5} ?(€|euro) für (die |das |den )?\(?"
               r"(möbel|küche|einbauküche|couch|coach|sofa|bett|einrichtung)")
 EMAIL = _rx(r"[\w.+-]+@[\w-]+\.[a-z]{2,}")
+# The rent asked covers the Nebenkosten too: "in der Miete sind alle Kosten enthalten", "Pauschalmiete",
+# "Miete inkl. Nebenkosten", "Nebenkosten sind in der Miete enthalten", "all bills included".
+ALL_IN = _rx(r"pauschalmiete|inklusivmiete|all[- ]?inclusive|\ball[- ]in\b|alles inklusive"
+             r"|in der (warm|kalt)?miete sind (alle|sämtliche) (neben|betriebs)?kosten"
+             r"|\b(miete|mietpreis|preis) (ist |versteht sich )?(inkl\.?|inklusive) (aller |sämtlicher )?(neben|betriebs)kosten"
+             r"|(neben|betriebs)kosten (sind )?(bereits )?(in der miete|im (miet)?preis) (enthalten|inbegriffen|inklusive)"
+             r"|\b(ist|als) (eine )?(warm|pauschal)miete\b|\b(all )?(bills|utilities) (are )?included")
 
 SCAM_PATTERNS = [
     (3, "asks for money up front", _rx(
@@ -310,6 +317,14 @@ def on_street(listing: Listing, streets) -> str | None:
     return None
 
 
+def bare_total(listing: Listing) -> bool:
+    """ImmoScout24's Gesamtmiete is the Kaltmiete plus the Nebenkosten and heating the ad lists. When it's
+    no more than the Kaltmiete, the ad left those out (or got them wrong), so it doesn't say the warm rent:
+    unless the text does, or says the rent is all-in, it's estimated like a cold rent."""
+    return (listing.source == "immoscout" and listing.warm_rent is not None and listing.cold_rent is not None
+            and listing.warm_rent <= listing.cold_rent)
+
+
 def street_budget(listing: Listing, cfg: dict) -> tuple[float, str | None]:
     """The warm-rent budget for the listing, and the street it's on if that's one
     of `street_max_warm_rent`."""
@@ -371,16 +386,21 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
         v.reject(f"location unclear ({listing.district or 'none given'})", "area")
 
     # --- rent
-    warm = listing.warm_rent
+    bare = bare_total(listing)
+    warm = None if bare else listing.warm_rent
     if warm is None and final:
         stated = warm_from_text(desc)
         if stated and stated >= (listing.cold_rent or 0):
             warm = stated
             v.notes.append("warm rent taken from the description")
+    if warm is None and bare and ALL_IN.search(blob):
+        warm = listing.cold_rent
+        v.notes.append("all-in rent, says the ad (its Gesamtmiete is the Kaltmiete, no Nebenkosten listed)")
     if warm is None and final and listing.cold_rent:
         rate = s["precheck_extra_costs_per_sqm"] if precheck else s["extra_costs_per_sqm"]
         warm = round(listing.cold_rent + (listing.size_sqm or 50) * rate)
-        v.notes.append(f"warm rent estimated from cold rent (~{warm:.0f} €)")
+        v.notes.append(f"warm rent estimated from cold rent (~{warm:.0f} €)"
+                       + (": the ad's Gesamtmiete leaves out the Nebenkosten" if bare else ""))
     v.warm = warm
     # Over budget is out: over a street's own budget on that street (street_max_warm_rent), else
     # over max_warm_rent. The sources search up to the highest of these (Source.fetch_cap), so
