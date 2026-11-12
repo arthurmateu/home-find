@@ -282,10 +282,11 @@ function card(f) {
   const facts = [f.rooms != null && `${f.rooms.toLocaleString("pt-BR")} Zimmer`, f.size && `${f.size} m²`].filter(Boolean).join(" · ");
   const price = f.rent ? `<p class="price"><b>${f.approx ? "~" : ""}${f.rent.toLocaleString("pt-BR")} €</b> warm</p>` : "";
   const sent = f.applied ? `Enviada em ${longDay.format(dayOf(f.applied))}` : "Enviada há um tempo";
+  const answer = f.replied ? ` · Resposta em ${longDay.format(dayOf(f.replied))}` : "";  // the last one, from their mail
   return `<article class="flat${f.stage === "turned_down" ? " turned-down" : ""}" id="f-${esc(f.id)}">${media}<div class="body">
     <div class="top"><h3>${esc(f.area)}</h3><span class="pill ${esc(f.stage || "")}">${STAGES[f.stage] || "Sem resposta ainda"}</span></div>
     ${facts ? `<p class="facts">${esc(facts)}</p>` : ""}${price}
-    <p class="meta">${esc(sent)} · ${f.online ? "Anúncio no ar" : "Anúncio encerrado"}</p>
+    <p class="meta">${esc(sent + answer)} · ${f.online ? "Anúncio no ar" : "Anúncio encerrado"}</p>
     ${chips("Atenção", "heads", f.heads)}${chips("Tem", "nice", f.nice)}${chips("Bom saber", "info", f.info)}${how}
   </div></article>`;
 }

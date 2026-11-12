@@ -399,14 +399,15 @@ Zimmer and Warmmiete, and only explains what's particular to Berlin.
 - **On it:** how many applications, per week; a map of roughly where the flats
   are; under "Como ler", a picture of your area if you put one at
   `data/casa/map.webp` (it stays out of git, so it can show where you work); and a card per flat with photos, neighbourhood, rooms, size, warm rent, the
-  day you applied, how far it got (the dropdown next to ✓ Applied), whether the ad
+  day you applied, how far it got (the dropdown next to ✓ Applied, which replies from
+  your mailbox move on by themselves) and the day of the last reply, whether the ad
   is still up, its score with the points behind it, and its notes (heads-ups and
   extras). Those are translated by the table `SAID` in `homefind/casa.py`: a note
   that isn't in it stays off the page (and is logged once). It has every flat you've marked applied, also the ones no longer on
   your Applied tab; the ones from before dates were kept sit behind a button.
 - **Not on it:** addresses, street and station names, titles, ad text and links,
-  landlords, flats you didn't apply to, or anything from
-  `apply.toml`. `_entry` in `homefind/casa.py`
+  landlords, flats you didn't apply to, anything from `apply.toml`, or who
+  replied and what they said. `_entry` in `homefind/casa.py`
   is the whole list of what it gets.
 - **How it stays up to date:** homefind builds it as plain files in `data/casa/`
   and uploads them with rsync, while `--loop` or `--serve` runs: every 15 minutes

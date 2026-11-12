@@ -22,7 +22,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from . import geo, net, rating, web
+from . import geo, net, rating, replies, web
 from .store import Row, Store
 
 log = logging.getLogger("homefind")
@@ -209,12 +209,14 @@ def _chips(verdict, parts: list[rating.Part]) -> dict[str, list[str]]:
     return {name: list(dict.fromkeys(filter(None, group))) for name, group in (("heads", heads), ("nice", nice), ("info", info))}
 
 
-def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, known: dict) -> dict:
+def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, known: dict, mail: dict) -> dict:
     """Everything the page gets to know about a flat. No address, title, landlord, link or text from the
-    ad, and nothing about your application but its date: the page is public to whoever has the link."""
+    ad, and nothing about your application but its date, how far it got and the day of the last answer
+    (not who from, nor what it said): the page is public to whoever has the link."""
     row, listing = flat[0], flat[0].listing
     place = geo.locate(listing, places)
     dates = [r.applied_at for r in flat if r.applied_at]
+    answers = [r["at"] for r in replies.for_flat(mail, [r.listing.key for r in flat]) if not r["automatic"] and r["kind"] != "auto"]
     rent = row.verdict.warm or listing.warm_rent
     score, parts = rating.rate(listing, row.verdict, row.first_seen, cfg, place=place, trips=trips)
     return {
@@ -230,6 +232,7 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
         "approx": listing.warm_rent is None,  # the ad didn't say: taken from its text or worked out from the cold rent
         "applied": min(dates)[:10] if dates else None,
         "stage": next((r.stage for r in flat if r.stage), None),
+        "replied": max(answers)[:10] if answers else None,  # the day of the last answer (replies.py), not an automatic one
         "online": row.gone is None,  # flat[0] is one that's online, if any is (see web.flats)
         "pin": place and [round(round(place[k] / g) * g, 4) for k, g in zip(("lat", "lon"), PIN_GRID)],
         "photos": _photos(listing, folder, known, int(cfg["casa"]["max_photos"])),
@@ -240,8 +243,8 @@ def snapshot(cfg: dict, store: Store, folder: Path, known: dict) -> dict:
     """What the page shows: active applications first, then the latest."""
     places = store.places()
     flats = [f for f in web.flats(cfg, store) if any(r.applied for r in f)]
-    trips = store.trips()
-    entries = [_entry(f, cfg, places, trips, folder, known) for f in flats]
+    trips, mail = store.trips(), store.replies()
+    entries = [_entry(f, cfg, places, trips, folder, known, mail) for f in flats]
     entries.sort(key=lambda e: e["applied"] or "", reverse=True)
     entries.sort(key=lambda e: STAGE_ORDER.get(e["stage"], len(STAGE_ORDER)))
     return {"built": int(time.time() * 1000), "flats": entries}
