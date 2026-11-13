@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import app, apply, geo, keep, net, replies, update
+from . import app, apply, geo, keep, messenger, net, replies, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -133,6 +133,8 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             updater: update.Updater | None = None) -> dict:
     now = datetime.now()
     places, trips, nets, mail = store.places(), store.trips(), store.broadband(), store.replies()
+    synced = messenger.status(store)["read"]
+    read_on_is24 = synced and stamp(datetime.fromtimestamp(synced))  # its message mails up to then are read there
     listings = []
     for flat in flats(cfg, store):
         row = flat[0]
@@ -157,7 +159,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "ok": verdict.ok,  # False: you applied to it, but it wouldn't pass any more (see Row.shown)
             "tier": tier(listing, verdict, cfg, bool(near)),  # its tab, if it passed: match, good or sufficient
             **_state(flat),  # status, gone, gone_at, status_if_back, hide_at, applied_at, applied_by, stage
-            "replies": replies.for_flat(mail, [r.listing.key for r in flat]),  # mail about it, newest first
+            "replies": replies.for_flat(mail, [r.listing.key for r in flat], read_on_is24),  # newest first
             # On several sites: each one's ad, this card's first. Empty when it's only on one.
             "ads": [{"key": r.listing.key, "source": r.listing.source, "url": r.listing.url, "gone": r.gone,
                      "gone_at": r.gone_at, "ok": r.verdict.ok, "reasons": r.verdict.reasons}
@@ -262,6 +264,13 @@ class Handler(BaseHTTPRequestHandler):
             if problem:
                 return self._send(409, problem.encode())
             return self._send(200, json.dumps(profile, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        if self.applier and path == "/api/is24-sync":  # the helper, on an ImmoScout24 page: read its messages now?
+            q = parse_qs(urlsplit(self.path).query)
+            with self._store() as store:
+                if q.get("version"):
+                    store.meta_set("apply_helper", json.dumps({"version": q["version"][0], "at": datetime.now().isoformat()}))
+                said = messenger.due(store, asked=q.get("asked") == ["1"])
+            return self._send(200, json.dumps(said).encode(), "application/json; charset=utf-8")
         if self.applier and path == "/api/apply-hello":  # the helper, on an ad: it's installed, and which version
             version = parse_qs(urlsplit(self.path).query).get("version", [""])[0]
             with self._store() as store:
@@ -291,6 +300,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._stage(body)
         if path == "/api/reply":
             return self._reply(body)
+        if path == "/api/is24-messages" and self.applier:  # the helper read ImmoScout24's messages
+            with self._store() as store:
+                said = messenger.receive(self.cfg, store, body, self.applier.notifier)
+            self._changed()
+            return self._send(200, json.dumps(said).encode(), "application/json; charset=utf-8")
         if path == "/api/status":
             return self._status(body)
         self._send(404, b"not found")

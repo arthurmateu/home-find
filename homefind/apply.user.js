@@ -2,12 +2,13 @@
 // @name         homefind: ImmoScout24 contact form
 // @namespace    homefind
 // @version      __VERSION__
-// @description  Fills in ImmoScout24's and Immowelt's contact forms with your details from homefind's apply.toml, and tells homefind once one is sent.
+// @description  Fills in ImmoScout24's and Immowelt's contact forms with your details from homefind's apply.toml, tells homefind once one is sent, and hands it what landlords wrote you in ImmoScout24's messenger.
 // @match        https://www.immobilienscout24.de/*
 // @match        https://www.immowelt.de/*
 // @connect      localhost
 // @grant        GM_xmlhttpRequest
 // @grant        window.close
+// @grant        unsafeWindow
 // @run-at       document-start
 // @noframes
 // @updateURL    http://localhost:__PORT__/homefind.user.js
@@ -22,6 +23,8 @@
 // a form is sent on an ad, it tells homefind, which moves the ad to Applied. apply.toml names the
 // fields the way ImmoScout24's German form does; SAME finds them on its English pages (filled in
 // as they are) and on Immowelt too.
+// On any ImmoScout24 page, when homefind says it's due, it reads your conversations in ImmoScout24's messenger
+// (read-only: they stay unread there) and hands them to homefind, which has the replies on the cards (messenger.py).
 (() => {
   "use strict";
   const HOMEFIND = "http://localhost:__PORT__";
@@ -422,6 +425,64 @@
     if (b && isSend(b)) watch("you", b);
   }, true);
   document.addEventListener("submit", (e) => { if (e.target.querySelector?.("textarea")) watch("you", e.submitter); }, true);
+
+  // ---- ImmoScout24's messages (homefind's messenger.py): read through the API its own messenger page uses, as
+  // the page itself would (its fetch: same site, your login), and handed to homefind. Only when homefind says it's
+  // due, and only reading: the read/unread marks stay as they are. A tab homefind opened just for this
+  // (#homefind=sync) closes once it's done; one that couldn't (logged out) stays, for you to log in.
+  const syncAsked = /homefind=sync/.test(location.hash);
+  const CONVERSATIONS = "/nachrichten-manager/api/seeker/conversations";
+  async function is24(path) {
+    const page = typeof unsafeWindow !== "undefined" && unsafeWindow.fetch ? unsafeWindow : window;
+    const r = await page.fetch(path, { credentials: "include", headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error(`ImmoScout24's messenger answered HTTP ${r.status}` +
+                               (r.status === 401 || r.status === 403 ? ": logged out of ImmoScout24 in Firefox?" : ""));
+    return JSON.parse(await r.text());
+  }
+  const newer = (a, b) => Date.parse(a) >= Date.parse(b);  // timestamps as ImmoScout24 writes them
+  async function readMessages(since) {
+    const list = [];
+    for (let after = null, i = 0; i < 30; i++) {  // 20 a page, newest first
+      const got = (await is24(CONVERSATIONS + (after ? `?timestampOfLastConversationPaginated=${encodeURIComponent(after)}` : "")))
+        ?.conversations || [];
+      list.push(...got);
+      const last = got[got.length - 1];
+      if (got.length < 20 || !last?.lastUpdateDateTime || (since && !newer(last.lastUpdateDateTime, since))) break;
+      after = last.lastUpdateDateTime;
+      await sleep(400);
+    }
+    const out = [];
+    for (const item of list.filter((c) => c.conversationId && (!since || newer(c.lastUpdateDateTime, since)))) {
+      let detail = null;
+      try {
+        detail = await is24(`${CONVERSATIONS}/${encodeURIComponent(item.conversationId)}?type=${item.communicationType || "CONVERSATION"}`);
+      } catch {}  // homefind keeps what it read before
+      out.push({ item, detail });
+      await sleep(400);
+    }
+    return out;
+  }
+  async function syncMessages() {
+    if (SITE.source !== "immoscout") return;
+    let due;
+    try {
+      due = await call("GET", `/api/is24-sync?version=${VERSION}${syncAsked ? "&asked=1" : ""}`);
+    } catch {
+      return;  // homefind isn't running
+    }
+    let body, done = !due?.due;
+    if (due?.due) {
+      try {
+        body = { conversations: await readMessages(due.since) };
+        done = true;
+      } catch (e) {
+        body = { error: e.message };
+      }
+      await call("POST", "/api/is24-messages", body).catch(() => {});
+    }
+    if (syncAsked && done) setTimeout(() => window.close(), 1500);
+  }
+  addEventListener("load", () => setTimeout(syncMessages, syncAsked ? 1500 : 6000));  // after the page (and any form) is up
 
   // ---- on an ad: what homefind opened it for (read now, before the page's own scripts can change
   // the address; kept for this tab until it's done), then the corner box once the page is up.

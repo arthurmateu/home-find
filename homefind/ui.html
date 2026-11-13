@@ -666,8 +666,8 @@ const REPLY_KINDS = { booked: ["📅 Viewing booked", "pro"], viewing: ["📩 Vi
 const REPLY_TIPS = {
   booked: "A viewing you've got a time for: they confirmed it",
   viewing: "An invitation to a viewing: a slot to pick, days to choose from, or a time to confirm. Set Viewing booked once you have one",
-  unread: "ImmoScout24's mail only says there's a message, not what it says: Nachrichtenverlauf anzeigen opens it there. " +
-          "Set the stage once you've read it",
+  unread: "ImmoScout24's mail only says there's a message, not what it says: the Firefox helper reads it on ImmoScout24 " +
+          "(homefind opens its messenger for that), and this goes once it has",
   turned_down: "The flat's gone to someone else, or they won't take your application further",
   asks: "They want something from you: papers (Selbstauskunft, payslips, ...), a form, or to sign up somewhere",
   reply: "An answer that's none of the others",
@@ -688,7 +688,8 @@ function replyList(l) {
       `<span class="who" title="${esc(r.sender)}">${esc(who)}</span><span class="on-day" title="${esc(when(r.at))}">${esc(day(r.at))}</span>` +
       `<span class="subject">${esc(r.subject || "(no subject)")}</span></summary>` +
       `<p class="said${r.text ? "" : " none"}">${r.text ? linked(r.text) : "No text of its own: open it in Gmail."}</p>` +
-      `<p class="found">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Open in Gmail ↗</a>` : ""}` +
+      `<p class="found">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">` +
+                                   `${r.on === "is24" ? "Open on ImmoScout24" : "Open in Gmail"} ↗</a>` : ""}` +
       `<span>Found by: ${esc(r.why.join(" · "))}</span>` +
       `<button class="linkish" data-act="not-this-flat" data-id="${esc(r.id)}" title="Takes it off this card, and puts the ` +
       `stage back if this reply moved it">Not this flat</button></p></details>`;
@@ -1000,6 +1001,9 @@ function renderStatus() {
   if (reachable && mail?.problem) {
     mailWarn.textContent = "⚠ Can't read your mailbox for replies";
     mailWarn.title = mail.problem;
+  } else if (reachable && mail?.is24?.problem) {
+    mailWarn.textContent = "⚠ Can't read your ImmoScout24 messages";
+    mailWarn.title = `The Firefox helper: ${mail.is24.problem}`;
   }
   $("sub").replaceChildren(text, ...[warn, mailWarn].filter((w) => w.textContent).flatMap((w) => [" · ", w]));
   $("sub").classList.toggle("bad", !reachable);
@@ -1007,7 +1011,9 @@ function renderStatus() {
     (s.paused_until ? `paused until ${clock(s.paused_until)} (the site blocked us)` : s.last ? `checked ${ago(s.last)}` : "not checked yet") +
     `, ${every(s.every)}`).join("\n") +
     (mail ? `\nYour mailbox, for replies: ${mail.checked ? `read ${ago(mail.checked)}` : "not read yet"}` +
-            (mail.problem ? ` (${mail.problem})` : "") : "");
+            (mail.problem ? ` (${mail.problem})` : "") +
+            `\nImmoScout24's messages: ${mail.is24?.read ? `read ${ago(mail.is24.read)}` : "not read yet"} (by the Firefox helper)` +
+            (mail.is24?.problem ? ` (${mail.is24.problem})` : "") : "");
   const btn = $("check");
   btn.hidden = !loop;
   btn.disabled = !reachable || checkAsked || !!loop?.asked || !!(loop?.running && loop.forced);

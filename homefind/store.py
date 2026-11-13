@@ -55,6 +55,9 @@ CREATE TABLE IF NOT EXISTS replies (
     dismissed    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS replies_key ON replies (key);
+-- ImmoScout24's conversations as the Firefox helper read them (see messenger.py): {item, detail} as JSON, the
+-- conversation list's entry and the conversation itself, as its API has them.
+CREATE TABLE IF NOT EXISTS is24_conversations (id TEXT PRIMARY KEY, reference_id TEXT, updated TEXT, data TEXT, read_at TEXT);
 """
 
 REPLY = ("id", "key", "at", "read_at", "sender", "subject", "kind", "text", "link", "thread", "why", "stage_before",
@@ -305,6 +308,16 @@ class Store:
         """Every reply but the dismissed ones (see replies._again); how many."""
         with self.db:
             return self.db.execute("DELETE FROM replies WHERE dismissed = 0").rowcount
+
+    def save_is24_conversation(self, id: str, reference_id: str, updated: str, data: str) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO is24_conversations VALUES (?, ?, ?, ?, ?)",
+                            (id, reference_id, updated, data, stamp()))
+
+    def is24_conversations(self, ids: list[str] | None = None) -> list[dict]:
+        """The ImmoScout24 conversations read (those with `ids`, or all), oldest first."""
+        rows = self.db.execute("SELECT id, data FROM is24_conversations ORDER BY updated").fetchall()
+        return [json.loads(data) for id, data in rows if ids is None or id in ids]
 
     def reply_threads(self) -> dict[str, str]:
         """Mail thread -> the ad a mail in it was matched to (dismissed ones don't count)."""

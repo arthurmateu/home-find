@@ -353,9 +353,10 @@ application (at most `days_back`, 90 days).
   choose from, a time to confirm), **📅 Viewing booked** (they confirmed your
   time), **✗ Turned down**, **✍ Wants something** (papers, a form, signing up
   somewhere), **↩ Reply**, **✉ On ImmoScout24** (its "Herr X hat Ihnen
-  geantwortet" mails don't say what the message is: it's behind their
-  Nachrichtenverlauf link), or **Automatic** ("Ihre Anfrage ist eingegangen"). Click one for its text (without
-  what it quotes) and a link to the mail in Gmail.
+  geantwortet" mails don't say what the message is, until the Firefox helper
+  has read it there: see below), or **Automatic** ("Ihre Anfrage ist
+  eingegangen"). Click one for its text (without what it quotes) and a link to
+  the mail in Gmail, or to the conversation on ImmoScout24.
 - **The stage** moves on by itself: Replied, Invited to a viewing, Viewing
   booked, Turned down; never back, and never to Got it (that one's yours). An
   invitation is only Viewing booked once they confirm a time (or you set it).
@@ -376,9 +377,20 @@ application (at most `days_back`, 90 days).
   by hand. A phone call or WhatsApp message it can't see: likewise. When those
   patterns change (`RULES` goes up), homefind reads the mailbox again with them
   by itself: the stages its replies set go back first, unless you've set
-  another since, and Not this flat stays said. ImmoScout24's "Neue Nachricht"
-  mails don't carry the message itself, only a link to it on ImmoScout24, so
-  those are a plain Reply.
+  another since, and Not this flat stays said.
+- **ImmoScout24's messages:** its "Neue Nachricht" mails don't carry the
+  message, so the **Firefox helper** (see Applying) reads it on ImmoScout24,
+  where you're logged in, through the API ImmoScout24's own messenger page
+  uses. It only reads: the messages stay unread there. It does that on any
+  ImmoScout24 page you have open, every 30 minutes; and when such a mail comes
+  in, homefind opens the messenger in Firefox for it, in a tab that closes
+  itself once it's read them (not more than every 30 minutes; if it couldn't,
+  say you're logged out, the tab stays, and the header says so). Each
+  conversation goes to its flat by the ad's number, its messages are read like
+  mail (ImmoScout24 says which it sent by itself), and ImmoScout24's own word
+  counts too: a viewing they invited you to or one you accepted, the landlord
+  turning you down. That takes the helper from 13 Nov 2026 on: **Update
+  Firefox helper** in the header, when it shows.
 
 Setting it up, once (Gmail):
 

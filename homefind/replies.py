@@ -667,6 +667,8 @@ def _again(cfg: dict, store: Store) -> None:
     forgotten = store.forget_replies()
     store.meta_set("replies_uid", "null")
     store.meta_set("replies_rules", str(RULES))
+    from . import messenger
+    messenger.derive(cfg, store, first=True)  # what was read on ImmoScout24 is here already: taken again now
     if forgotten:
         log.info("replies: the rules changed; reading the mailbox again (%d replies forgotten, %d stages put back)",
                  forgotten, undone)
@@ -700,19 +702,29 @@ def _one(cfg, store, imap, head: Head, todo, threads, mine, addresses, earliest,
         mail = parse(raw, mine, head.thread)
     except Exception as e:  # noqa: BLE001 - one odd mail mustn't stop the rest
         return said(f"couldn't read it ({type(e).__name__}: {e})")
-    k, automatic = kind(mail)
+    if mail.portal and sum(bool(s.search(mail.hay)) for s in mine) * 2 >= max(len(mine), 1):
+        f, _ = match(todo, mail, threads, True)
+        if f and mail.at - f.since < COPY:
+            return said("the portal's copy of your message")
+    return take(cfg, store, mail, todo, threads, first, dry_run, notifier, said, _gmail_link(cfg["replies"], mail.id))
+
+
+def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=None, said=lambda verdict: [],
+         link: str | None = None, says: tuple[str, bool] | None = None) -> list[dict]:
+    """A message from a landlord (a mail, or one on ImmoScout24: see messenger.py): kept, with the flat it's about
+    moved on (STAGE_OF), if it's about one you applied to; returned in a list. `says`: what it says, (kind, automatic),
+    when that's known some other way than its words."""
+    k, automatic = says or kind(mail)
     f, why = match(todo, mail, threads, automatic)
     if not f:
         return said(f"not about a flat you applied to{': ' + why[0] if why else ''}")
-    if mail.portal and mail.at - f.since < COPY and sum(bool(s.search(mail.hay)) for s in mine) * 2 >= max(len(mine), 1):
-        return said("the portal's copy of your message")
     rows = [store.row(key) or r for key, r in zip(f.keys, f.rows)]
     before = next((r.stage for r in rows if r.stage), None)
     stage = stage_for(k, automatic)
     if not stage or RANK[stage] <= RANK[before]:
         stage = None
     reply = {"id": mail.id, "key": f.keys[0], "at": stamp(mail.at), "read_at": stamp(), "sender": mail.sender,
-             "subject": mail.subject, "kind": k, "text": mail.own[:TEXT_CHARS], "link": _gmail_link(cfg["replies"], mail.id),
+             "subject": mail.subject, "kind": k, "text": mail.own[:TEXT_CHARS], "link": link,
              "thread": mail.thread, "why": why, "stage_before": stage and before, "stage_set": stage,
              "automatic": int(automatic)}
     new = not dry_run and store.add_reply(reply)
@@ -734,11 +746,15 @@ def _one(cfg, store, imap, head: Head, todo, threads, mine, addresses, earliest,
 
 # ---- the payload's part, and ✕ on a card
 
-def for_flat(replies: dict[str, list[dict]], keys: list[str]) -> list[dict]:
-    """A flat's replies (on any of its ads), newest first, as its card shows them."""
-    mine = sorted((r for k in keys for r in replies.get(k, []) if not r["dismissed"]), key=lambda r: r["at"], reverse=True)
-    return [{k: r[k] for k in ("id", "at", "read_at", "sender", "subject", "kind", "automatic", "text", "link", "why")}
-            for r in mine]
+def for_flat(replies: dict[str, list[dict]], keys: list[str], read_on_is24: str | None = None) -> list[dict]:
+    """A flat's replies (on any of its ads), newest first, as its card shows them. A mail saying there's a message
+    on ImmoScout24 (unread) goes once its messages have been read there (`read_on_is24`: when, see messenger.py)."""
+    mine = [r for k in keys for r in replies.get(k, []) if not r["dismissed"]]
+    if read_on_is24 and any(r["id"].startswith("is24:") for r in mine):
+        mine = [r for r in mine if not (r["kind"] == "unread" and r["at"] <= read_on_is24)]
+    mine.sort(key=lambda r: r["at"], reverse=True)
+    return [{**{k: r[k] for k in ("id", "at", "read_at", "sender", "subject", "kind", "automatic", "text", "link", "why")},
+             "on": "is24" if r["id"].startswith("is24:") else "mail"} for r in mine]
 
 
 def dismiss(store: Store, keys: list[str], id: str, dismissed: bool) -> bool:
@@ -756,10 +772,13 @@ def dismiss(store: Store, keys: list[str], id: str, dismissed: bool) -> bool:
 
 
 def status(store: Store, cfg: dict) -> dict | None:
-    """For the web UI's header: when the mailbox was last read, and what's wrong with it, if anything."""
+    """For the web UI's header: when the mailbox was last read, and what's wrong with it, if anything; the same for
+    ImmoScout24's messages ("is24", see messenger.py)."""
     if not enabled(cfg):
         return None
-    return json.loads(store.meta_get("replies_status") or "null") or {"checked": None, "problem": None}
+    from . import messenger
+    return {**(json.loads(store.meta_get("replies_status") or "null") or {"checked": None, "problem": None}),
+            "is24": messenger.status(store)}
 
 
 class Watcher:
@@ -785,6 +804,11 @@ class Watcher:
                 log.info("replies: reading the mailbox works again")
             self.said = None
             store.meta_set("replies_status", json.dumps({"checked": time.time(), "problem": None}))
+            from . import messenger
+            try:
+                messenger.open_if_waiting(self.cfg, store)  # a message on ImmoScout24: the helper reads it there
+            except Exception as e:  # noqa: BLE001
+                log.warning("replies: couldn't open ImmoScout24's messenger in Firefox (%s)", e)
         new = [r for r in found if r["new"]]
         if new:
             log.info("replies: %d new", len(new))
