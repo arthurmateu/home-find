@@ -126,6 +126,10 @@ button:focus-visible, a:focus-visible, .photos:focus-visible { outline: 2px soli
     <h2>Onde ficam</h2>
     <div class="map" id="map"></div>
   </div>
+  <div id="up-top" hidden>
+    <h2>Visitas e convites</h2>
+    <div id="up-top-list"></div>
+  </div>
   <h2 id="list-title">Os apartamentos</h2>
   <div id="list"></div>
   <button class="more" id="older" hidden></button>
@@ -300,14 +304,21 @@ document.addEventListener("scroll", (e) => {  // "2/6" on the photo you've swipe
 }, { capture: true, passive: true });
 
 updated(); hero(); weeks();
+// Booked viewings and invitations in their own section on top (casa.UP_TOP), then the rest, latest application first.
 // The ones without a date are the oldest: behind a button, so the list opens with what's going on now.
+const isUpTop = (f) => f.stage === "viewing" || f.stage === "invited", upTop = flats.filter(isUpTop);
 const isOlder = (f) => !f.applied && !f.stage, older = flats.filter(isOlder);
+const rest = flats.filter((f) => !isUpTop(f) && !isOlder(f));
 function showOlder() {
   if ($("older").hidden) return;
   $("older").hidden = true;
   $("list").insertAdjacentHTML("beforeend", older.map(card).join(""));
 }
-$("list").innerHTML = flats.filter((f) => !isOlder(f)).map(card).join("") || (older.length ? "" : `<p class="empty">Nenhuma candidatura ainda.</p>`);
+$("up-top").hidden = !upTop.length;
+$("up-top-list").innerHTML = upTop.map(card).join("");
+$("list-title").textContent = upTop.length ? "Os outros apartamentos" : "Os apartamentos";
+$("list-title").hidden = upTop.length && !rest.length && !older.length;
+$("list").innerHTML = rest.map(card).join("") || (flats.length ? "" : `<p class="empty">Nenhuma candidatura ainda.</p>`);
 if (older.length) {
   $("older").hidden = false;
   $("older").textContent = older.length === 1 ? "Ver a candidatura mais antiga" : `Ver as ${older.length} candidaturas mais antigas`;

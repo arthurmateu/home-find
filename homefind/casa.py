@@ -31,7 +31,7 @@ PHOTO_GAP_SECONDS = 0.5   # between two photos fetched from the portals
 POKE_DELAY_SECONDS = 20   # after a change on your page, in case more follow
 MAP_PICTURE = "map.webp"  # in data/casa/: a picture of the area, under Como ler (see build)
 PIN_GRID = (0.003, 0.005)  # map pins are rounded to this, in degrees of latitude and longitude: about 330 m
-STAGE_ORDER = {"got_it": 0, "viewing": 1, "invited": 2, "replied": 3}  # these come first on the page
+UP_TOP = {"viewing": 0, "invited": 1}  # booked viewings, then invitations: their own section, on top of the page (casa.html)
 
 # What rating.py and rules.py write (the start of it), in the page's words; None: known, but not for the page.
 # Whatever isn't here stays off the page, so a street, a station or a link in the English can't get onto it.
@@ -209,13 +209,17 @@ def _chips(verdict, parts: list[rating.Part]) -> dict[str, list[str]]:
     return {name: list(dict.fromkeys(filter(None, group))) for name, group in (("heads", heads), ("nice", nice), ("info", info))}
 
 
+def _sent(flat: list[Row]) -> str:
+    """When you first applied for the flat ("" if that wasn't kept)."""
+    return min((r.applied_at for r in flat if r.applied_at), default="")
+
+
 def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, known: dict, mail: dict) -> dict:
     """Everything the page gets to know about a flat. No address, title, landlord, link or text from the
     ad, and nothing about your application but its date, how far it got and the day of the last answer
     (not who from, nor what it said): the page is public to whoever has the link."""
     row, listing = flat[0], flat[0].listing
     place = geo.locate(listing, places)
-    dates = [r.applied_at for r in flat if r.applied_at]
     # The ones that are an answer (they'd move the stage on): a no from a no-reply address is one, "we got your
     # request" isn't, nor a message on ImmoScout24 nobody's read yet.
     answers = [r["at"] for r in replies.for_flat(mail, [r.listing.key for r in flat])
@@ -233,7 +237,7 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
         "size": round(listing.size_sqm) if listing.size_sqm else None,
         "rent": round(rent) if rent else None,
         "approx": listing.warm_rent is None,  # the ad didn't say: taken from its text or worked out from the cold rent
-        "applied": min(dates)[:10] if dates else None,
+        "applied": _sent(flat)[:10] or None,
         "stage": next((r.stage for r in flat if r.stage), None),
         "replied": max(answers)[:10] if answers else None,  # the day of the last answer (replies.py), a known one
         "online": row.gone is None,  # flat[0] is one that's online, if any is (see web.flats)
@@ -243,13 +247,12 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
 
 
 def snapshot(cfg: dict, store: Store, folder: Path, known: dict) -> dict:
-    """What the page shows: active applications first, then the latest."""
+    """What the page shows: booked viewings and invitations first, then the rest, each latest application first."""
     places = store.places()
-    flats = [f for f in web.flats(cfg, store) if any(r.applied for r in f)]
+    flats = sorted((f for f in web.flats(cfg, store) if any(r.applied for r in f)), key=_sent, reverse=True)
     trips, mail = store.trips(), store.replies()
     entries = [_entry(f, cfg, places, trips, folder, known, mail) for f in flats]
-    entries.sort(key=lambda e: e["applied"] or "", reverse=True)
-    entries.sort(key=lambda e: STAGE_ORDER.get(e["stage"], len(STAGE_ORDER)))
+    entries.sort(key=lambda e: UP_TOP.get(e["stage"], len(UP_TOP)))  # keeps the date order within each
     return {"built": int(time.time() * 1000), "flats": entries}
 
 

@@ -433,7 +433,8 @@ Zimmer and Warmmiete, and only explains what's particular to Berlin.
   is still up, its score with the points behind it, and its notes (heads-ups and
   extras). Those are translated by the table `SAID` in `homefind/casa.py`: a note
   that isn't in it stays off the page (and is logged once). It has every flat you've marked applied, also the ones no longer on
-  your Applied tab; the ones from before dates were kept sit behind a button.
+  your Applied tab. Booked viewings and invitations have their own section on top; the
+  rest follow, latest application first, and the ones from before dates were kept sit behind a button.
 - **Not on it:** addresses, street and station names, titles, ad text and links,
   landlords, flats you didn't apply to, anything from `apply.toml`, or who
   replied and what they said. `_entry` in `homefind/casa.py`
