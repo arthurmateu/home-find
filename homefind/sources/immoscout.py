@@ -26,6 +26,26 @@ def documents(d: dict) -> list[dict]:
             for ref in sec.get("references", []) if ref.get("type") == "PDF" and ref.get("url")]
 
 
+def attributes(d: dict) -> dict[str, str]:
+    """The ad's facts, label -> text ("Gesamtmiete" -> "1.300 €"); a ticked box is "ja"."""
+    return {at.get("label", "").rstrip(":").strip(): at.get("text") or ("ja" if at.get("type") == "CHECK" else "")
+            for sec in d.get("sections", []) if sec.get("type") == "ATTRIBUTE_LIST" for at in sec.get("attributes", [])}
+
+
+def total_rent(a: dict, attrs: dict, cold: float | None) -> float | None:
+    """The Gesamtmiete: the Kaltmiete plus the Nebenkosten and heating the ad lists. The app's API leaves
+    obj_totalRent out of some ads that show one under Kosten (13 of 352 by Nov 2026, whose warm rent was
+    then estimated), so it's read from there, or else added up from the Nebenkosten and Heizkosten."""
+    total = num(a.get("obj_totalRent")) or num(attrs.get("Gesamtmiete"))
+    if total is None and cold is not None:
+        extra = num(a.get("obj_serviceCharge")) or num(attrs.get("Nebenkosten"))
+        heating_in = (attrs.get("Heizkosten in Nebenkosten enthalten") or "").strip().lower() == "ja"
+        heating = None if heating_in else (num(a.get("obj_heatingCosts")) or num(attrs.get("Heizkosten")))
+        if extra is not None or heating is not None:
+            total = cold + (extra or 0) + (heating or 0)
+    return total
+
+
 class ImmoScout(Source):
     name = "immoscout"
     needs_enrich = True
@@ -85,8 +105,9 @@ class ImmoScout(Source):
     def enrich(self, listing: Listing) -> Listing:
         d = self.http.json(f"{API}/expose/{listing.id}", ua=APP_UA, headers=HEADERS)
         a = d.get("adTargetingParameters") or {}
-        listing.warm_rent = num(a.get("obj_totalRent")) or listing.warm_rent
+        attrs = attributes(d)
         listing.cold_rent = num(a.get("obj_baseRent")) or listing.cold_rent
+        listing.warm_rent = total_rent(a, attrs, listing.cold_rent) or listing.warm_rent
         listing.size_sqm = num(a.get("obj_livingSpace")) or listing.size_sqm
         listing.rooms = num(a.get("obj_noRooms")) or listing.rooms
         listing.zip_code = a.get("obj_zipCode") or listing.zip_code
@@ -105,7 +126,7 @@ class ImmoScout(Source):
         if a.get("obj_typeOfFlat") not in (None, "", "no_information", "other", "apartment"):
             listing.signals["flat_type"] = a["obj_typeOfFlat"]  # ground_floor, roof_storey, half_basement, ...
 
-        texts, attrs = [], {}
+        texts = []
         for sec in d.get("sections", []):
             kind = sec.get("type")
             if kind == "MEDIA":
@@ -113,10 +134,6 @@ class ImmoScout(Source):
                                   if m.get("type") == "PICTURE" and m.get("fullImageUrl")]
             elif kind == "TEXT_AREA":
                 texts.append(f"{sec.get('title', '')}: {sec.get('text', '')}")
-            elif kind == "ATTRIBUTE_LIST":
-                for at in sec.get("attributes", []):
-                    label = at.get("label", "").rstrip(":").strip()
-                    attrs[label] = at.get("text") or ("ja" if at.get("type") == "CHECK" else "")
             elif kind == "AGENTS_INFO":
                 listing.landlord = sec.get("company") or sec.get("name") or listing.landlord
                 if sec.get("verifiedBy"):
@@ -148,4 +165,6 @@ class ImmoScout(Source):
         if state and state.group(1).lower() != "live":
             return "deactivated"
         listing.documents = documents(d) or listing.documents  # ads stored before these were kept get them now
+        if listing.warm_rent is None:  # and ones stored before total_rent read the Kosten section, the Gesamtmiete
+            listing.warm_rent = total_rent(d.get("adTargetingParameters") or {}, attributes(d), listing.cold_rent)
         return None
