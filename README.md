@@ -220,8 +220,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   its points), ImmoScout Plus-only for now (fewer can apply) and fibre at
   1000 Mbit/s or more (see Internet, below); **Cons**, in red, the
   scam signs marked ⚠ (see Filtering), then what to know before going for it
-  (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse, an estimated warm rent with
-  its sum, "warm ≈ 873 €: 700 € cold + ~173 € Nebenkosten", and how it was worked out on hover,
+  (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse, "warm estimated", with how on
+  hover: "700 € cold + ~173 € Nebenkosten (55 € + 2.8 €/m² × 46 m², typically ±40 €)",
   furnished, semi-basement, too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,
   whichever is quicker, and how far ("20 min by transport (5.4 km)"; in the
@@ -505,7 +505,7 @@ warm rent comes from the text ("Die Warmmiete beträgt 620 €"), or is the rent
 asked when the text says it's all-in ("Pauschalmiete", "in der Miete sind alle
 Kosten enthalten"), else it's estimated. When an ad says the heating isn't in
 the Nebenkosten and gives no amount, `heating_per_sqm` (1.5 €/m²) is added to
-its Gesamtmiete ("warm ≈ 870 €: 777 € + ~93 € heating" on the card).
+its Gesamtmiete ("heating estimated" on the card).
 
 **Streets worth paying more for** (`street_max_warm_rent`, none now): their own
 budget, and the score goes as much easier on their price. The street comes from

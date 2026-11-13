@@ -526,11 +526,8 @@ const tidy = (t) => t.replace(/\s*\((?![^)]*€)[^)]*\)/g, "");  // explanations
 function shortNote(t) {
   const plus = t.match(/^ImmoScout Plus members only until (\d{4}-\d\d-\d\d)/);
   if (plus) return plus[1] < new Date().toISOString().slice(0, 10) ? null : `Plus members only until ${day(plus[1])}`;
-  // "warm ≈ 873 €: 700 € cold + ~173 € Nebenkosten"; older verdicts, until --recheck, only say the sum
-  const est = t.match(/^warm rent estimated from cold rent \(~(.+?)\)(?:.*?(\d+ €) plus ~(\d+ €))?/);
-  if (est) return est[2] ? `warm ≈ ${est[1]}: ${est[2]} cold + ~${est[3]} Nebenkosten` : `warm ≈ ${est[1]} (estimated)`;
-  const heat = t.match(/^warm rent estimated with heating \(~(.+?)\)(?:: the ad's Gesamtmiete, (\d+ €).*?~(\d+ €))?/);
-  if (heat) return heat[2] ? `warm ≈ ${heat[1]}: ${heat[2]} + ~${heat[3]} heating` : `warm ≈ ${heat[1]} (heating estimated)`;
+  // the sum's up top ("~873 € warm"), how it was worked out on hover
+  if (t.startsWith("warm rent estimated")) return /heating/.test(t) ? "heating estimated" : "warm estimated";
   if (t.startsWith("warm rent taken from")) return "warm rent from the text";
   if (t.startsWith("Nachmieter ad")) return "Nachmieter";
   if (t.startsWith("same rent/size/postcode as")) return "repost";

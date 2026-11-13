@@ -345,7 +345,7 @@ ESTIMATE_WITHIN = 40  # € off, or less, for half the ads that list both rents,
 
 def _times_size(listing: Listing) -> str:
     """The size a rate a m² was multiplied by, for a note: the ad's, or the 50 m² taken when it gives none."""
-    return f"{listing.size_sqm:g} m²" if listing.size_sqm else "an assumed 50 m²"
+    return f"{listing.size_sqm:.0f} m²" if listing.size_sqm else "an assumed 50 m²"
 
 
 def tier(listing: Listing, verdict: Verdict, cfg: dict, near_work: bool = False) -> str | None:
@@ -401,8 +401,8 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
     warm = None if bare else listing.warm_rent
     if warm is not None and sig.get("heating_left_out"):  # see sources/immoscout.py
         heating = round((listing.size_sqm or 50) * s["heating_per_sqm"])
-        v.notes.append(f"warm rent estimated with heating (~{warm + heating:.0f} €): the ad's Gesamtmiete, {warm:.0f} €, "
-                       f"leaves it out, so ~{heating} € is added ({s['heating_per_sqm']:g} €/m² × {_times_size(listing)})")
+        v.notes.append(f"warm rent estimated: {warm:.0f} € Gesamtmiete + ~{heating} € heating "
+                       f"({s['heating_per_sqm']:g} €/m² × {_times_size(listing)})")
         warm += heating
     if warm is None and final:
         stated = warm_from_text(desc)
@@ -416,11 +416,9 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
         base, rate = (0, s["precheck_extra_costs_per_sqm"]) if precheck else (s["extra_costs_base"], s["extra_costs_per_sqm"])
         warm = round(listing.cold_rent + base + (listing.size_sqm or 50) * rate)
         how = f"{base:g} € + " * bool(base) + f"{rate:g} €/m² × {_times_size(listing)}, " + (
-            "on the low side until the ad's page is loaded" if precheck
-            else f"what ads that list both ask; half of them are within {ESTIMATE_WITHIN} € of it")
-        v.notes.append(f"warm rent estimated from cold rent (~{warm} €): "
-                       + "the ad's Gesamtmiete leaves out the Nebenkosten, so " * bare
-                       + f"{listing.cold_rent:.0f} € plus ~{warm - round(listing.cold_rent)} € for Nebenkosten and heating ({how})")
+            "low until the ad is loaded" if precheck else f"typically ±{ESTIMATE_WITHIN} €")
+        v.notes.append(f"warm rent estimated: {listing.cold_rent:.0f} € cold + ~{warm - round(listing.cold_rent)} € "
+                       f"Nebenkosten ({how})")
     v.warm = warm
     # Over budget is out: over a street's own budget on that street (street_max_warm_rent), else
     # over max_warm_rent. The sources search up to the highest of these (Source.fetch_cap), so
