@@ -16,7 +16,7 @@ def headline(listing: Listing, verdict: Verdict | None = None) -> str:
     warm = verdict.warm if verdict and verdict.warm is not None else listing.warm_rent
     parts = []
     if warm:
-        parts.append(f"{warm:.0f} € warm")
+        parts.append(f"{'~' * bool(verdict and verdict.warm_estimated)}{warm:.0f} € warm")
     if listing.size_sqm:
         parts.append(f"{listing.size_sqm:g} m²")
     if listing.rooms:

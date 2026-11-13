@@ -236,7 +236,7 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
         "rooms": listing.rooms,
         "size": round(listing.size_sqm) if listing.size_sqm else None,
         "rent": round(rent) if rent else None,
-        "approx": listing.warm_rent is None,  # the ad didn't say: taken from its text or worked out from the cold rent
+        "approx": row.verdict.warm_estimated,  # worked out from the cold rent, or with the heating added
         "applied": _sent(flat)[:10] or None,
         "stage": next((r.stage for r in flat if r.stage), None),
         "replied": max(answers)[:10] if answers else None,  # the day of the last answer (replies.py), a known one

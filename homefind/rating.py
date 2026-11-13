@@ -379,7 +379,7 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         parts.append((-8 * verdict.score, "scam warning signs"))
     if ABLOESE.search(text) or sig.get("abloese"):
         parts.append((-6, "asks for Ablöse"))
-    if any("estimated" in n for n in verdict.notes):
+    if verdict.warm_estimated:
         parts.append((-2, "warm rent is an estimate"))
     if _has(r"souterrain|tiefparterre|kellerwohnung", text) or (floor or 0) < 0:
         parts.append((-5, "semi-basement (Souterrain)", "semi-basement"))

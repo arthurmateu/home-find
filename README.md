@@ -220,7 +220,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   its points), ImmoScout Plus-only for now (fewer can apply) and fibre at
   1000 Mbit/s or more (see Internet, below); **Cons**, in red, the
   scam signs marked ⚠ (see Filtering), then what to know before going for it
-  (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse, an estimated warm rent,
+  (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse, an estimated warm rent with
+  its sum, "warm ≈ 873 €: 700 € cold + ~173 € Nebenkosten", and how it was worked out on hover,
   furnished, semi-basement, too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,
   whichever is quicker, and how far ("20 min by transport (5.4 km)"; in the
@@ -495,7 +496,7 @@ furnished, WBS-only (unless `have_wbs`), co-op members-only (unless
 Detail pages are only loaded for ads that pass on what the search shows, so
 an ad rejected there (say "voll möbliert" in the title) keeps the search's
 data. Its rent is still checked: ImmoScout shows only the cold rent, so the
-warm rent is estimated from it ("warm ≈ … (estimated)" on the card), at
+warm rent is estimated from it ("~… € warm" up top on the card), at
 `precheck_extra_costs_per_sqm`, 2.5 €/m²: on the low side, so that a flat isn't
 dropped on a guess before its page, with the real warm rent, is loaded.
 ImmoScout24's Gesamtmiete is the Kaltmiete plus the Nebenkosten and heating the
@@ -504,7 +505,7 @@ warm rent comes from the text ("Die Warmmiete beträgt 620 €"), or is the rent
 asked when the text says it's all-in ("Pauschalmiete", "in der Miete sind alle
 Kosten enthalten"), else it's estimated. When an ad says the heating isn't in
 the Nebenkosten and gives no amount, `heating_per_sqm` (1.5 €/m²) is added to
-its Gesamtmiete ("warm ≈ … (heating estimated)").
+its Gesamtmiete ("warm ≈ 870 €: 777 € + ~93 € heating" on the card).
 
 **Streets worth paying more for** (`street_max_warm_rent`, none now): their own
 budget, and the score goes as much easier on their price. The street comes from
