@@ -402,8 +402,8 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
         warm = listing.cold_rent
         v.notes.append("all-in rent, says the ad (its Gesamtmiete is the Kaltmiete, no Nebenkosten listed)")
     if warm is None and final and listing.cold_rent:
-        rate = s["precheck_extra_costs_per_sqm"] if precheck else s["extra_costs_per_sqm"]
-        warm = round(listing.cold_rent + (listing.size_sqm or 50) * rate)
+        base, rate = (0, s["precheck_extra_costs_per_sqm"]) if precheck else (s["extra_costs_base"], s["extra_costs_per_sqm"])
+        warm = round(listing.cold_rent + base + (listing.size_sqm or 50) * rate)
         v.notes.append(f"warm rent estimated from cold rent (~{warm:.0f} €)"
                        + (": the ad's Gesamtmiete leaves out the Nebenkosten" if bare else ""))
     v.warm = warm

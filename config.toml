@@ -20,8 +20,13 @@ have_wbs = false             # true = keep listings that need a Wohnberechtigung
 coop_member = false          # true = keep co-op offers marked "members only"
 reject_furnished = true      # furnished in Berlin ≈ temporary + overpriced
 include_senior_housing = false  # "Wohnen ab 50/60", Seniorenwohnungen
-# Nebenkosten + Heizung per m², to estimate the warm rent when only the cold rent is given:
-extra_costs_per_sqm = 3.8    # the median of ~1,000 ads that gave both, Nov 2026 (half of them 3.1–4.8)
+# Nebenkosten + Heizung, to estimate the warm rent when only the cold rent is given: extra_costs_base
+# plus extra_costs_per_sqm a m² (~140 € for 30 m², ~180 € for 45, ~225 € for 60, ~265 € for 75). Fitted
+# in Nov 2026 to ~460 ads on the open market that gave both (the municipal landlords' always do): half
+# of them are within 40 € of it, 9 in 10 within 115 €. A flat 3.8 €/m², used before, ran ~20 € low
+# under 45 m² and ~25 € high at 65–80 m².
+extra_costs_base = 55
+extra_costs_per_sqm = 2.8
 precheck_extra_costs_per_sqm = 2.5  # before the ad's page is loaded: on the low side, so a flat
                              # isn't dropped on a guess before its real warm rent is known
 heating_per_sqm = 1.5        # added to an ImmoScout24 Gesamtmiete when the ad says heating isn't in it
