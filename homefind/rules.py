@@ -1,5 +1,5 @@
 """Decides whether a listing passes, and if not, why; and which tier one that passes is
-(see tier): a Match, Good or Sufficient, by where it is and how many rooms it has.
+(see tier): a Match or Good, by where it is and how many rooms it has.
 
 Hard rules reject outright (price, area, swaps, sublets, WG rooms, ...); a rejected
 listing is stored, so it isn't loaded again, but never shown. Scam
@@ -351,9 +351,10 @@ def _times_size(listing: Listing) -> str:
 def tier(listing: Listing, verdict: Verdict, cfg: dict, near_work: bool = False) -> str | None:
     """Which tab a flat that passes the rules goes on: "match" in the red area (zip_codes) with
     wanted_rooms or more, "good" in the red with fewer (or an unknown number) or in the orange
-    (edge_zip_codes) with enough, "sufficient" in the orange with fewer. None if it doesn't pass.
-    `near_work`: it's close to a [bonus] daily place with boost = true (rating.boost), so in the
-    orange it goes a tier up, like one in the red."""
+    (edge_zip_codes) with enough. None if it doesn't pass, or it's in the orange with fewer rooms
+    (or an unknown number): too little for too far out, so it isn't shown at all (web.payload),
+    pushed or applied to, unless you applied to it. `near_work`: it's close to a [bonus] daily
+    place with boost = true (rating.boost), so in the orange it goes a tier up, like one in the red."""
     if not verdict.ok:
         return None
     roomy = (listing.rooms or 0) >= cfg["search"].get("wanted_rooms", 0)
@@ -361,7 +362,7 @@ def tier(listing: Listing, verdict: Verdict, cfg: dict, near_work: bool = False)
     if kind == "edge" and near_work:
         kind = "in"
     return {("in", True): "match", ("in", False): "good",
-            ("edge", True): "good", ("edge", False): "sufficient"}.get((kind, roomy))
+            ("edge", True): "good"}.get((kind, roomy))
 
 
 def evaluate(listing: Listing, cfg: dict, final: bool = True) -> Verdict:

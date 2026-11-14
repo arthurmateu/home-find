@@ -22,7 +22,7 @@ from .util import stamp, text
 log = logging.getLogger("homefind")
 MAX_BACKOFF_MINUTES = 6 * 60
 _planner = Fetcher(delay=1)  # transport.rest, for a new flat in the orange (see _trips)
-PUSHED_TIERS = ("match", "good")  # new flats in these tiers (rules.tier) are pushed to your phone; Sufficient ones aren't
+PUSHED_TIERS = ("match", "good")  # new flats in these tiers (rules.tier) are pushed to your phone
 CHECK_AFTER_HOURS = 6  # an ad seen online more recently than this isn't looked up to see if it's gone
 
 
@@ -278,12 +278,13 @@ def _find_offline(src, cfg: dict, store: Store, online: set[str]) -> list[str]:
 
 def _to_check(src, cfg: dict, store: Store) -> list:
     """Ads to look up, most useful first (Row.priority: applied, the ones that pass,
-    ones you hid); least recently seen first. Leaves out ads seen online in the last
+    ones you hid; of the ones that pass, those with no tier, which only show near work, last);
+    least recently seen first. Leaves out ads seen online in the last
     CHECK_AFTER_HOURS and ones never shown (Row.shown)."""
     cutoff = stamp(datetime.now() - timedelta(hours=CHECK_AFTER_HOURS))
     due = [r for r in store.all_rows(src.name)
            if not r.gone and r.last_seen < cutoff and r.shown and src.can_look_up(r.listing)]
-    return sorted(due, key=lambda r: (r.priority, r.last_seen))
+    return sorted(due, key=lambda r: (r.priority, r.priority == 1 and not tier(r.listing, r.verdict, cfg), r.last_seen))
 
 
 def _look_up(src, cfg: dict, store: Store, row) -> bool:

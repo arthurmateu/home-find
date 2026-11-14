@@ -142,6 +142,9 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
         place = geo.locate(listing, places)
         score, parts = rate(listing, verdict, first_seen, cfg, now, place, trips)
         near = boost(cfg, listing, place, trips)
+        level = tier(listing, verdict, cfg, bool(near))
+        if not level and verdict.ok and not any(r.applied for r in flat):  # too little in the orange (see tier)
+            continue
 
         posted = parse_published(listing.published, first_seen)
         listings.append({
@@ -157,7 +160,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "documents": keep.documents(cfg, listing),  # [{label, url}]: PDFs (floor plans, ...), kept likewise
             "description": listing.description,
             "ok": verdict.ok,  # False: you applied to it, but it wouldn't pass any more (see Row.shown)
-            "tier": tier(listing, verdict, cfg, bool(near)),  # its tab, if it passed: match, good or sufficient
+            "tier": level,  # its tab, if it passed: match or good
             **_state(flat),  # status, gone, gone_at, status_if_back, hide_at, applied_at, applied_by, stage
             "replies": replies.for_flat(mail, [r.listing.key for r in flat], read_on_is24),  # newest first
             # On several sites: each one's ad, this card's first. Empty when it's only on one.

@@ -9,7 +9,7 @@ from .models import Listing
 from .rules import Verdict
 
 log = logging.getLogger("homefind")
-TIER_NAMES = {"match": "Match", "good": "Good", "sufficient": "Sufficient"}  # rules.tier's, as the web UI's tabs say them
+TIER_NAMES = {"match": "Match", "good": "Good"}  # rules.tier's, as the web UI's tabs say them
 
 
 def headline(listing: Listing, verdict: Verdict | None = None) -> str:

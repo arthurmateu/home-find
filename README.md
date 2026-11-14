@@ -87,20 +87,21 @@ start (saved halfway through an edit, say) tries again every half minute.
   blocked us shows up there as paused until when. **↻ Check now** checks
   every site straight away (except paused ones, to let the block wear off)
   and says what it found; only with `--loop`.
-- **Matches / Good / Sufficient / Applied / Hidden** tabs (bookmarkable: `/#applied`).
-  A flat that passes the rules goes on one of the first three, by where it is
+- **Matches / Good / Applied / Hidden** tabs (bookmarkable: `/#applied`).
+  A flat that passes the rules goes on one of the first two, by where it is
   and how many rooms it has (`tier` in `homefind/rules.py`): **Matches** have 2+
   rooms (`wanted_rooms`) in the red area (`zip_codes`); **Good** have fewer
   there (1 or 1.5, or the ad doesn't say), or 2+ in the orange area round it
-  (`edge_zip_codes`, "in the orange area" under Cons); **Sufficient** have
-  fewer in the orange. A flat in the orange 20 minutes or less from a
+  (`edge_zip_codes`, "in the orange area" under Cons). Fewer rooms in the
+  orange (or the ad doesn't say) is too little that far out: those aren't
+  shown, pushed or applied to at all. A flat in the orange 20 minutes or less from a
   `[bonus] daily` place with `boost = true` (door to door, as on its card) goes
   a tier up, like one in the red, with "**orange, not red**" first among its Cons
   (and first in the push), since its tab no longer says so: for a
   new flat, homefind asks BVG's planner right away rather than leave it to the
   map thread, so the push and Full auto get the tier up too; when even its
   postcode isn't placed yet, it gets it later, on the page only. New Matches and Good flats are pushed to your phone
-  (`PUSHED_TIERS` in `homefind/app.py`); Sufficient ones aren't. A flat that
+  (`PUSHED_TIERS` in `homefind/app.py`). A flat that
   fails a rule (over budget, outside the area, furnished, no rent stated, …,
   see [Filtering](#filtering)) isn't shown at all, except one you applied to:
   it stays on Applied, greyed out, with the rule it fails now on the card.
@@ -165,12 +166,12 @@ start (saved halfway through an edit, say) tries again every half minute.
   poster, may come back; mostly WG-Gesucht) or **Deleted**, with a grey photo
   and when it was noticed, and filed away by themselves: ones you applied for
   stay on Applied for 2 days (`APPLIED_OFFLINE_DAYS` in `homefind/store.py`),
-  then move to Hidden; Matches, Good and Sufficient ones move to Hidden right away; ones you hid stay
+  then move to Hidden; Matches and Good ones move to Hidden right away; ones you hid stay
   there; ones that fail the rules are deleted for good. The Hidden tab gets a chip per
   tag. If one comes back online, it moves back to where it was (a deleted one
   shows up as new).
   How it's found: each hourly check also looks up a few older ads
-  (`check_per_run`: 5, WG-Gesucht 2; applied first, then the three tiers, then
+  (`check_per_run`: 5, WG-Gesucht 2; applied first, then the two tiers, then
   ones you hid; skipping any seen in the last 6 hours).
   inberlinwohnen goes through all its ~50 pages every 12 hours
   (`sweep_every_hours`) and charlotte1907's one page lists every offer, so
@@ -269,8 +270,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   but doesn't know your street. Pushes say so too, when it's known by then.
 - **Rooms:** fewer than `min_rooms` (1) are dropped (the searches don't
   filter on rooms). Flats with fewer than `wanted_rooms` (2), so 1
-  or 1.5 rooms, go a tier down (Good in the red area, Sufficient in the
-  orange), with "only 1 room" under Cons on the card ("heads-up: only 1 room"
+  or 1.5 rooms, go a tier down (Good in the red area; in the orange they
+  aren't shown), with "only 1 room" under Cons on the card ("heads-up: only 1 room"
   in the push); the score gives them no points for rooms (2+ get 10).
 
 ## Applying
@@ -311,7 +312,6 @@ Cards from the other sites have no ✉ Apply: apply to those on the site itself
     ✉ Apply + send's; one with ⚠ warning signs, or past that, only gets
     filled in.
   - a **Good** one gets its form filled in, for you to send.
-  - **Sufficient** ones are left alone.
 
   A form that asks for something `apply.toml` doesn't cover, or finds you logged
   out, isn't sent: it's left open in Firefox, with the field named on the page,
