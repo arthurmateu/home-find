@@ -98,8 +98,6 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .score.great { background: #1b7a4c; } .score.good { background: #2a67a8; } .score.ok { background: #8a6a14; }
 .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sort { font-size: 14px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
-.switches { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
-.switches .btn { padding: 4px 10px; font-size: 13px; }
 .sort select { font: inherit; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line);
                border-radius: 8px; padding: 5px 8px; }
 .toggles { display: flex; gap: 16px; flex-wrap: wrap; }
@@ -195,6 +193,27 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .stage:hover { border-color: var(--muted); }
 .stage.on { border-color: var(--accent); }
 .empty { color: var(--muted); text-align: center; padding: 48px 0; }
+#to-settings[aria-current="page"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Settings (#settings): a block per topic, a row per setting with its switch on the right. */
+.settings { display: grid; gap: 16px; max-width: 980px; }
+.set-title { font-size: 18px; margin: 0; }
+.set-block { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 6px; min-width: 0; }
+.set-block h3 { font-size: 15px; margin: 0 0 2px; }
+.set-note { margin: 4px 0 8px; font-size: 13px; color: var(--bad); background: var(--bad-bg); padding: 6px 8px; border-radius: 8px; }
+.set-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+#switches .set-row:first-child, .set-block h3 + .set-row { border-top: 0; }
+.set-text { min-width: 0; }
+.set-text b { display: block; font-weight: 600; }
+.set-text span { display: block; color: var(--muted); font-size: 13px; }
+.toggle { appearance: none; position: relative; flex: none; width: 42px; height: 24px; padding: 0; border: 0; border-radius: 99px;
+          background: color-mix(in srgb, var(--muted) 45%, var(--line)); cursor: pointer; transition: background .15s; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+                 box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .15s; }
+.toggle[aria-checked="true"] { background: var(--accent); }
+.toggle[aria-checked="true"]::after { transform: translateX(18px); }
+.toggle:disabled { opacity: .5; cursor: default; }
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .more { text-align: center; margin-top: 20px; }
 
 .banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; background: var(--accent); color: var(--accent-ink);
@@ -239,13 +258,10 @@ main { padding-top: 18px; padding-bottom: 80px; }
     </div>
     <div class="controls">
       <button class="btn" id="check" hidden>↻ Check now</button>
-      <div class="switches" id="switches" role="group" aria-label="Applying" hidden>Apply
-        <button class="btn" data-switch="auto" aria-pressed="false" hidden>Full auto</button>
-        <button class="btn" data-switch="fill" aria-pressed="false">Autofill</button>
-        <button class="btn" data-switch="send" aria-pressed="false">Autofill + send</button>
-      </div>
+      <a class="btn on" id="auto-on" href="#settings" hidden
+         title="New ImmoScout24 Matches get your message sent by themselves. Settings has the switch.">Full auto is on</a>
       <a class="btn" id="helper" href="/homefind.user.js" hidden>Install Firefox helper</a>
-      <label class="sort">Sort
+      <label class="sort" id="sort-box">Sort
         <select id="sort">
           <option value="score">Best first</option>
           <option value="newest">Newest</option>
@@ -254,11 +270,11 @@ main { padding-top: 18px; padding-bottom: 80px; }
           <option value="largest">Largest</option>
         </select>
       </label>
-      <button class="btn" id="toggle-desc" aria-pressed="false">Expand descriptions</button>
+      <a class="btn" id="to-settings" href="#settings">⚙ Settings</a>
     </div>
   </div>
   <nav class="wrap tabs" role="tablist" id="tabs"></nav>
-  <div class="wrap filters">
+  <div class="wrap filters" id="filter-bar">
     <input type="search" class="search" id="q" placeholder="Search address, title, text…" aria-label="Search all tabs"
            autocomplete="off" spellcheck="false">
     <div class="dds" id="filters"></div>
@@ -268,9 +284,45 @@ main { padding-top: 18px; padding-bottom: 80px; }
 <div class="banner" id="banner" hidden><span id="banner-text"></span><button class="btn small" id="banner-act"></button></div>
 
 <main class="wrap">
-  <p class="empty" id="empty" hidden></p>
-  <div class="grid" id="grid"></div>
-  <div class="more"><button class="btn" id="more" hidden></button></div>
+  <div id="listings">
+    <p class="empty" id="empty" hidden></p>
+    <div class="grid" id="grid"></div>
+    <div class="more"><button class="btn" id="more" hidden></button></div>
+  </div>
+  <!-- #settings: what was in the header (applying, descriptions), and where to look. -->
+  <div class="settings" id="settings" hidden>
+    <h2 class="set-title">Settings</h2>
+    <section class="set-block" aria-labelledby="set-apply-h">
+      <h3 id="set-apply-h">Applying</h3>
+      <p class="set-note" id="set-apply-note" hidden></p>
+      <div id="switches">
+        <div class="set-row" data-row="auto">
+          <div class="set-text"><b id="sw-auto">Full auto</b><span></span></div>
+          <button class="toggle" role="switch" aria-checked="false" aria-labelledby="sw-auto" data-switch="auto"></button>
+        </div>
+        <div class="set-row" data-row="fill">
+          <div class="set-text"><b id="sw-fill">Autofill</b><span></span></div>
+          <button class="toggle" role="switch" aria-checked="false" aria-labelledby="sw-fill" data-switch="fill"></button>
+        </div>
+        <div class="set-row" data-row="send">
+          <div class="set-text"><b id="sw-send">Autofill + send</b><span></span></div>
+          <button class="toggle" role="switch" aria-checked="false" aria-labelledby="sw-send" data-switch="send"></button>
+        </div>
+      </div>
+      <div class="set-row" id="set-helper-row">
+        <div class="set-text"><b>Firefox helper</b><span id="set-helper"></span></div>
+        <a class="btn small" id="set-helper-get" href="/homefind.user.js">Install</a>
+      </div>
+    </section>
+    <section class="set-block" aria-labelledby="set-cards-h">
+      <h3 id="set-cards-h">Cards</h3>
+      <div class="set-row">
+        <div class="set-text"><b id="sw-desc">Expand descriptions</b><span>Every card shows its ad's text open. Each card's own
+          Show / Hide description still works either way.</span></div>
+        <button class="toggle" role="switch" aria-checked="false" aria-labelledby="sw-desc" id="toggle-desc"></button>
+      </div>
+    </section>
+  </div>
 </main>
 
 <div class="toast" id="toast" hidden role="status"><span id="toast-text"></span><button class="btn small ghost" id="toast-undo" hidden>Undo</button></div>
@@ -751,19 +803,26 @@ function card(l) {
   </article>`;
 }
 
+// The Settings page (#settings) takes the place of the cards, the search and the filters; the tabs stay, to go back.
+const SETTINGS = "settings";
 function render() {
   renderTabs();
-  const filtered = renderFilters();
-  const list = visible();
-  $("grid").innerHTML = list.slice(0, state.shown).map(card).join("");
-  $("more").hidden = list.length <= state.shown;
-  $("more").textContent = `Show more (${list.length - state.shown} left)`;
-  $("empty").hidden = list.length > 0;
-  const q = state.q.trim();
-  $("empty").textContent = q ? `Nothing here matches “${q}”${filtered ? " with these filters" : ""}.`
-                         : filtered ? "Nothing here with these filters." : EMPTY[state.tab];
-  $("toggle-desc").textContent = state.expandAll ? "Collapse descriptions" : "Expand descriptions";
-  $("toggle-desc").setAttribute("aria-pressed", String(state.expandAll));
+  const settings = state.tab === SETTINGS;
+  $("settings").hidden = !settings;
+  $("listings").hidden = $("filter-bar").hidden = $("sort-box").hidden = settings;
+  $("to-settings").setAttribute("aria-current", settings ? "page" : "false");
+  $("toggle-desc").setAttribute("aria-checked", String(state.expandAll));
+  if (!settings) {
+    const filtered = renderFilters();
+    const list = visible();
+    $("grid").innerHTML = list.slice(0, state.shown).map(card).join("");
+    $("more").hidden = list.length <= state.shown;
+    $("more").textContent = `Show more (${list.length - state.shown} left)`;
+    $("empty").hidden = list.length > 0;
+    const q = state.q.trim();
+    $("empty").textContent = q ? `Nothing here matches “${q}”${filtered ? " with these filters" : ""}.`
+                           : filtered ? "Nothing here with these filters." : EMPTY[state.tab];
+  }
   renderStatus();
   renderApply();
   bannerSeen();
@@ -1016,8 +1075,9 @@ function renderStatus() {
   btn.textContent = btn.disabled && reachable ? "Checking…" : "↻ Check now";
 }
 
-// The applying switches in the header (see apply.py), and the Firefox helper's install link, until it's
-// installed (or when there's a newer one). Full auto only with --loop: it acts on new flats as they're found.
+// The applying switches on the Settings page (see apply.py), with Full auto in the header while it's on; and the
+// Firefox helper's install link, in the header until it's installed (or when there's a newer one). Full auto only
+// with --loop: it acts on new flats as they're found.
 const SWITCH_TIPS = {
   auto: (a) => `New ImmoScout24 flats get opened in Firefox by themselves: a Match gets your message sent (at most ` +
                `${a.max_per_day} a day; one with ⚠ warning signs only gets filled in), a Good one gets the form filled in, ` +
@@ -1026,21 +1086,33 @@ const SWITCH_TIPS = {
                "✉ Apply opens the ad and fills in the form, for you to check and send. Off: it only opens the ad.",
   send: () => "✉ Apply fills in the form and sends it too (unless it asks for something apply.toml doesn't say).",
 };
+const HELPER_SAYS = {
+  current: "Installed and up to date: it fills in ImmoScout24's and Immowelt's contact forms, and tells homefind once you've sent one.",
+  outdated: "There's a newer version: update it so the forms keep getting filled in right.",
+  null: "Not heard from yet. It's the Tampermonkey script that fills in ImmoScout24's and Immowelt's contact forms: " +
+        "click Install, then Install again in Tampermonkey.",
+};
 function renderApply() {
   const a = data.apply;
   $("helper").hidden = !a || a.helper === "current";
-  $("switches").hidden = !a;
+  $("auto-on").hidden = !a?.switches.auto || !data.checks.loop;
+  $("switches").hidden = $("set-helper-row").hidden = !a;
+  $("set-apply-note").hidden = !!a && !a.problem;
+  $("set-apply-note").textContent = !a ? "This homefind can't apply: restart it to get applying." : a.problem ? `Can't apply: ${a.problem}` : "";
   if (!a) return;
   $("helper").textContent = a.helper === "outdated" ? "Update Firefox helper" : "Install Firefox helper";
   $("helper").title = "The Tampermonkey script that fills in ImmoScout24's and Immowelt's contact forms, and tells homefind once you've " +
                       "sent it. Click, then Install (Tampermonkey shows the script first).";
+  $("set-helper").textContent = HELPER_SAYS[a.helper ?? null];
+  $("set-helper-get").textContent = a.helper === "current" ? "Reinstall" : a.helper === "outdated" ? "Update" : "Install";
   for (const b of $("switches").querySelectorAll("[data-switch]")) {
     const name = b.dataset.switch, on = a.switches[name] || (name === "fill" && a.switches.send);
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
-    b.hidden = name === "auto" && !data.checks.loop;
+    const row = b.closest(".set-row");
+    b.setAttribute("aria-checked", String(on));
     b.disabled = !!a.problem || (name === "fill" && a.switches.send);
-    b.title = a.problem ? `Can't apply: ${a.problem}` : SWITCH_TIPS[name](a);
+    row.querySelector(".set-text span").textContent = SWITCH_TIPS[name](a) +
+      (name === "auto" && !data.checks.loop ? " Only while homefind checks for new ads (--loop): it's started with --serve now." : "");
+    if (name === "auto") b.disabled ||= !data.checks.loop && !on;
   }
 }
 async function post(path, body) {  // the error says what went wrong, in words
@@ -1435,11 +1507,20 @@ $("lb").addEventListener("touchend", (e) => {
   if (Math.abs(dx) > 40) viewerStep(dx < 0 ? 1 : -1);
 });
 
+const isPage = (id) => id === SETTINGS || TABS.some((t) => t[0] === id);  // not a tab that's gone since (Rejected, Sufficient)
 const fromHash = location.hash.slice(1).replace(/^saved$/, "applied");  // bookmarks from before the rename
-if (TABS.some((t) => t[0] === fromHash)) state.tab = fromHash;
+if (isPage(fromHash)) state.tab = fromHash;
+// ⚙ Settings and Full auto in the header are links to #settings (the tabs change the address without this firing).
+addEventListener("hashchange", () => {
+  const id = location.hash.slice(1);
+  if (!isPage(id) || id === state.tab) return;
+  Object.assign(state, { tab: id, shown: PAGE, menu: null });
+  render();
+  scrollTo(0, 0);
+});
 if (resume) {  // it reloaded itself into an update: as you left it
   Object.assign(state, { picked: resume.picked, q: resume.q, shown: resume.shown });
-  if (TABS.some((t) => t[0] === resume.tab)) state.tab = resume.tab;  // not a tab that's gone since (Rejected)
+  if (isPage(resume.tab)) state.tab = resume.tab;
   $("q").value = state.q;
   for (const key of resume.openDesc) openDesc.add(key);
   for (const [key, i] of resume.photoAt) photoAt.set(key, i);

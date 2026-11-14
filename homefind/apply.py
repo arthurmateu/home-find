@@ -4,7 +4,7 @@ page with what's in apply.toml, on the sites in FORMS (ImmoScout24, its German
 and English pages, and Immowelt), and tells homefind whenever a form is sent
 there, so the ad moves to Applied (also when you apply without it).
 
-Three switches in the header (SWITCHES) say what it does by itself:
+Three switches on the web page's Settings (SWITCHES) say what it does by itself:
 - Autofill: ✉ Apply on a card opens the ad in a new tab with #homefind=fill: the
   form gets filled in, for you to check and send. Off, it only opens the ad.
 - Autofill + send: ✉ Apply opens it with #homefind=send, which presses the send
@@ -43,7 +43,7 @@ log = logging.getLogger("homefind")
 FORMS = {"immoscout": re.compile(r"immobilienscout24\.de/(?:en/)?expose/(\d+)"),
          "immowelt": re.compile(r"immowelt\.de/expose/([\w-]+)")}
 SOURCES = ["immoscout"]  # where you apply: Full auto opens new flats there, and a flat turning up there is news
-SWITCHES = {"auto": False, "fill": True, "send": False}  # the header's switches (see above), and how they start
+SWITCHES = {"auto": False, "fill": True, "send": False}  # the Settings' switches (see above), and how they start
 AUTO_TIERS = ("match", "good")  # what Full auto opens: Matches to send, Good ones to fill in
 STEPS = ("opening", "filling", "ready", "sending", "sent", "failed")
 USERSCRIPT = Path(__file__).with_name("apply.user.js")
@@ -78,7 +78,7 @@ def load_profile(path: str) -> tuple[dict | None, str | None]:
 
 
 def switches(store: Store) -> dict[str, bool]:
-    """The header's switches, as you last left them (see SWITCHES)."""
+    """The Settings' switches, as you last left them (see SWITCHES)."""
     try:
         saved = json.loads(store.meta_get("apply_switches") or "{}")
     except ValueError:

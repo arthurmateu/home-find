@@ -149,10 +149,13 @@ start (saved halfway through an edit, say) tries again every half minute.
   site has two ads that could be it (identical flats in one building), they
   all keep their own cards. `FIRST_CHOICE` in `homefind/web.py` is the site
   that's opened first.
-- **Descriptions:** per card, or "Expand descriptions" for all.
-- **✉ Apply** on ImmoScout24 and Immowelt cards, and the **Full auto**,
-  **Autofill** and **Autofill + send** switches in the header: see
-  [Applying](#applying) below.
+- **⚙ Settings** (`/#settings`), in place of the cards: the **Full auto**,
+  **Autofill** and **Autofill + send** switches (see [Applying](#applying)
+  below) and the Firefox helper's state, and **Expand descriptions**, to have
+  every card's description open (it's kept per browser). While Full auto is
+  on, the header says so, linking there.
+- **Descriptions:** per card, or Expand descriptions in Settings for all.
+- **✉ Apply** on ImmoScout24 and Immowelt cards: see [Applying](#applying) below.
 - **How far it got:** a dropdown next to ✓ Applied, on the Applied tab and on
   ones hidden after applying: no answer yet, Replied, Viewing, Turned down or
   Got it. It goes for the flat on every site it's on.
@@ -289,7 +292,7 @@ Cards from the other sites have no ✉ Apply: apply to those on the site itself
   like) and press it. The card says what it's up to, and moves to Applied once
   the site says it's sent; **Cancel** next to it stops following that (closing
   the ad's tab is up to you), and a card Firefox has had no word on for 3
-  minutes gives up by itself. Two switches in the header say how far it goes:
+  minutes gives up by itself. Two switches in ⚙ Settings say how far it goes:
   - **Autofill** (on to start with): it fills in the form. Off, ✉ Apply only
     opens the ad.
   - **Autofill + send**: it presses the send button too (once ImmoScout24's
@@ -302,7 +305,7 @@ Cards from the other sites have no ✉ Apply: apply to those on the site itself
   pages, and the helper fills those in as they are. `apply.toml` names the
   fields the way ImmoScout24's German form does; the helper knows what they're
   called in English and on Immowelt (`SAME` in `homefind/apply.user.js`).
-- **Full auto** in the header (with `--loop`) opens new flats in Firefox by
+- **Full auto** in ⚙ Settings (with `--loop`) opens new flats in Firefox by
   itself: ImmoScout24 ones only (where you apply, see below), and not reposts
   (a flat that was on another site first counts as new once it's on
   ImmoScout24). By tier:

@@ -360,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _apply(self, path: str, body: dict):
         """✉ Apply on a card ({key, how}: it opened the ad for the Firefox helper to fill in, or send), its
-        Cancel ({key}: stop following that application, on every site the flat is on), the header's
+        Cancel ({key}: stop following that application, on every site the flat is on), the Settings'
         switches ({auto, fill, send}, any of them, see apply.SWITCHES), and what the helper reports
         ({site, ad, step, ...}, see Applier.report)."""
         if not self.applier:

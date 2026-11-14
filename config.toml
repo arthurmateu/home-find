@@ -119,7 +119,7 @@ telegram_chat_id = ""
 
 [apply]
 # ✉ Apply on ImmoScout24 and Immowelt cards, and the Full auto / Autofill / Autofill + send
-# switches in the web UI's header, through the Firefox helper (see the README). What goes in
+# switches in the web UI's Settings, through the Firefox helper (see the README). What goes in
 # the form is in apply.toml, which stays off GitHub.
 max_per_day = 10             # Full auto sends at most this many a day (counting ✉ Apply's sends)
 
