@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import app, apply, geo, keep, messenger, net, replies, update
+from . import app, apply, area, geo, keep, messenger, net, replies, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -112,6 +112,8 @@ def _state(flat: list[Row]) -> dict:
     state["stage"] = next((r.stage for r in flat if r.stage), None)  # an ad that came later doesn't have it
     return state
 
+
+_area_lock = threading.Lock()  # one pick from the map at a time: each re-checks every flat (see Handler._area)
 
 _page = {"seen": "", "since": 0.0, "build": ""}  # see build
 _page_lock = threading.Lock()
@@ -257,6 +259,8 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._send(404, b"not found")
             return self._send(200, body, "application/pdf")
+        if path == "/api/area":  # the map in ⚙ Settings
+            return self._send(200, json.dumps(area.view(self.cfg), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if path in ("/api/listings", "/api/checks"):  # /api/checks: polled every few seconds while a check runs
             data = self._read(listings=path == "/api/listings")
             return self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -310,6 +314,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(said).encode(), "application/json; charset=utf-8")
         if path == "/api/status":
             return self._status(body)
+        if path == "/api/area":
+            return self._area(body)
         self._send(404, b"not found")
 
     def _changed(self) -> None:
@@ -347,6 +353,26 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(key, str) or stage not in STAGES:
             return self._send(400, b"bad stage")
         self._for_flat(key, lambda store, k: store.set_stage(k, stage))
+
+    def _area(self, body: dict):
+        """The neighbourhoods picked on the map in ⚙ Settings ({red, orange}): kept, in use straight away,
+        and every flat re-checked against them, as --recheck does. Says {total, changed, forgotten} (see
+        app.recheck) and how many postcodes are red and orange now."""
+        red, orange = body.get("red"), body.get("orange")
+        why = area.problem(red, orange)
+        if why:
+            return self._send(400, why.encode())
+        with _area_lock:
+            area.save(self.cfg, red, orange)
+            with self._store() as store:
+                total, changed, forgotten = app.recheck(self.cfg, store)
+        log.info("area: %d red and %d orange neighbourhoods (%d and %d postcodes); %d of %d listings changed verdict",
+                 len(red), len(orange), len(self.cfg["area"]["zip_codes"]), len(self.cfg["area"]["edge_zip_codes"]),
+                 changed, total)
+        self._changed()
+        said = {"total": total, "changed": changed, "forgotten": forgotten,
+                "red": len(self.cfg["area"]["zip_codes"]), "orange": len(self.cfg["area"]["edge_zip_codes"])}
+        self._send(200, json.dumps(said).encode(), "application/json; charset=utf-8")
 
     def _reply(self, body: dict):
         """A reply that isn't about the flat whose card it's on ({key, id, dismissed: true}), or is after all (false)."""

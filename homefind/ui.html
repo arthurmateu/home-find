@@ -12,6 +12,7 @@
   --accent: #1f6f5c; --accent-ink: #fff; --warn: #a2560c; --warn-bg: #fdf1e3; --bad: #a3322a; --bad-bg: #fbeceb;
   --fav: #6e56cf; --fav-ink: #fff; --pro-bg: #e6f2ee;
   --pill-blue: #2563eb; --pill-blue-ink: #fff; --pill-light-blue: #d6e8fb; --pill-light-blue-ink: #174a7c;
+  --zone-red: rgb(236, 92, 88); --zone-orange: rgb(255, 168, 76); --zone-none: #e2e2dc;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -19,6 +20,7 @@
     --accent: #6fc2a9; --accent-ink: #0d2a22; --warn: #f0b36b; --warn-bg: #3a2a17; --bad: #f19a92; --bad-bg: #3a1d1b;
     --fav: #b4a5ff; --fav-ink: #1f1640; --pro-bg: #1b2e28;
     --pill-blue: #2f6bc9; --pill-blue-ink: #fff; --pill-light-blue: #a9d0f5; --pill-light-blue-ink: #0d2840;
+    --zone-red: rgb(214, 78, 74); --zone-orange: rgb(230, 148, 60); --zone-none: #3a3a36;
   }
 }
 * { box-sizing: border-box; }
@@ -214,6 +216,37 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .toggle[aria-checked="true"]::after { transform: translateX(18px); }
 .toggle:disabled { opacity: .5; cursor: default; }
 .toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.set-sub { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+/* Where to look: Berlin's neighbourhoods, painted red or orange (see area.py). */
+.area-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { appearance: none; border: 0; background: var(--card); color: var(--ink); font: inherit; font-size: 13px; padding: 4px 12px;
+              cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-checked="true"] { background: var(--chip); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; background: var(--zone-none); border: 1px solid var(--muted); }
+.swatch.red { background: var(--zone-red); border-color: var(--zone-red); }
+.swatch.orange { background: var(--zone-orange); border-color: var(--zone-orange); }
+.area-sum { font-size: 13px; color: var(--muted); }
+.area-sum b { color: var(--ink); font-weight: 600; }
+.area-sum .dirty { color: var(--warn); font-weight: 600; }
+.area-btns { display: inline-flex; gap: 6px; margin-left: auto; }
+.area-map { min-height: 120px; }
+.area-map svg { display: block; width: 100%; height: auto; max-height: 82vh; user-select: none; -webkit-user-select: none; }
+.ot { fill: var(--zone-none); stroke: var(--card); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .1s; }
+.ot.red { fill: var(--zone-red); } .ot.orange { fill: var(--zone-orange); }
+.ot:hover, .ot:focus-visible { filter: brightness(.88); outline: none; }
+.ot.at { stroke: var(--ink); stroke-width: 2.5; }
+.bz { fill: none; stroke: var(--muted); stroke-width: 1.6; vector-effect: non-scaling-stroke; pointer-events: none; }
+.ot-label { font-family: system-ui, sans-serif; font-weight: 600; font-size: var(--label, 11px); fill: var(--ink); text-anchor: middle; dominant-baseline: middle; pointer-events: none;
+            paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.pin { fill: var(--pill-blue); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pin-label { font-family: system-ui, sans-serif; font-weight: 700; font-size: var(--label, 11px); fill: var(--pill-blue); pointer-events: none;
+             paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.area-info { min-height: 3em; margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
+.area-info b { color: var(--ink); }
+.area-lists { display: grid; gap: 4px; padding-bottom: 12px; font-size: 13px; }
+.area-lists .swatch { vertical-align: -1px; margin-right: 4px; }
 .more { text-align: center; margin-top: 20px; }
 
 .banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; background: var(--accent); color: var(--accent-ink);
@@ -292,6 +325,29 @@ main { padding-top: 18px; padding-bottom: 80px; }
   <!-- #settings: what was in the header (applying, descriptions), and where to look. -->
   <div class="settings" id="settings" hidden>
     <h2 class="set-title">Settings</h2>
+    <section class="set-block" aria-labelledby="set-area-h">
+      <h3 id="set-area-h">Where to look</h3>
+      <p class="set-sub">Paint Berlin's neighbourhoods red or orange: 2+ rooms in the red are Matches and 1 room there is Good;
+        2+ rooms in the orange are Good, and 1 room there isn't shown. Everywhere else is left out. Flats go by postcode,
+        so a postcode at least half in the red counts as red, else one at least half in the red and orange together as orange.</p>
+      <div class="area-tools">
+        <div class="seg" role="radiogroup" aria-label="Paint with" id="area-brush">
+          <button role="radio" aria-checked="true" data-brush="red"><span class="swatch red"></span>Red</button>
+          <button role="radio" aria-checked="false" data-brush="orange"><span class="swatch orange"></span>Orange</button>
+          <button role="radio" aria-checked="false" data-brush=""><span class="swatch"></span>Neither</button>
+        </div>
+        <span class="area-sum" id="area-sum">Loading the map…</span>
+        <span class="area-btns">
+          <button class="btn small" id="area-zoom" aria-pressed="true">All of Berlin</button>
+          <button class="btn small" id="area-undo" disabled>Undo changes</button>
+          <button class="btn small on" id="area-save" disabled>Save</button>
+        </span>
+      </div>
+      <div class="area-map" id="area-map"></div>
+      <p class="area-info" id="area-info" aria-live="polite">Click a neighbourhood to paint it; click it again to clear it.
+        With a mouse, drag to paint several.</p>
+      <div class="area-lists" id="area-lists"></div>
+    </section>
     <section class="set-block" aria-labelledby="set-apply-h">
       <h3 id="set-apply-h">Applying</h3>
       <p class="set-note" id="set-apply-note" hidden></p>
@@ -812,7 +868,10 @@ function render() {
   $("listings").hidden = $("filter-bar").hidden = $("sort-box").hidden = settings;
   $("to-settings").setAttribute("aria-current", settings ? "page" : "false");
   $("toggle-desc").setAttribute("aria-checked", String(state.expandAll));
-  if (!settings) {
+  if (settings) {
+    loadArea();
+    if (AREA.map) AREA.framed ? fitLabels() : frame();
+  } else {
     const filtered = renderFilters();
     const list = visible();
     $("grid").innerHTML = list.slice(0, state.shown).map(card).join("");
@@ -1115,6 +1174,211 @@ function renderApply() {
     if (name === "auto") b.disabled ||= !data.checks.loop && !on;
   }
 }
+// ---- where to look: the map in Settings (see area.py). Fetched the first time Settings opens; what you paint
+// stays a draft (AREA.paint) until Save, which re-checks every flat against it on the server.
+const AREA = { map: null, half: 0.5, pins: [], saved: new Map(), paint: new Map(), brush: "red", loading: false,
+               saving: false, at: null, drag: null, fitted: "", zoom: true, framed: false };
+const COLOUR_NAMES = { red: "red", orange: "orange", "": "neither" };
+const picked = (paint, colour) => [...paint].filter(([, c]) => c === colour).map(([n]) => n).sort((a, b) => a.localeCompare(b, "de"));
+const areaDirty = () => AREA.map && (AREA.paint.size !== AREA.saved.size || [...AREA.paint].some(([n, c]) => AREA.saved.get(n) !== c));
+// A postcode at least half in the red is red, else one at least half in the red and orange together is orange (area.postcodes).
+function postcodeColour(shares, paint) {
+  let red = 0, orange = 0;
+  for (const [name, share] of Object.entries(shares)) {
+    if (paint.get(name) === "red") red += share; else if (paint.get(name) === "orange") orange += share;
+  }
+  return red >= AREA.half - 1e-9 ? "red" : red + orange >= AREA.half - 1e-9 ? "orange" : "";
+}
+async function loadArea() {
+  if (AREA.map || AREA.loading) return;
+  AREA.loading = true;
+  try {
+    const r = await fetch("/api/area", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 404 ? "this homefind is older than the map: it restarts into the update by itself" : "HTTP " + r.status);
+    const a = await r.json();
+    Object.assign(AREA, { map: a.map, half: a.half, pins: a.pins });
+    AREA.saved = new Map([...a.red.map((n) => [n, "red"]), ...a.orange.map((n) => [n, "orange"])]);
+    AREA.paint = new Map(AREA.saved);
+    drawArea();
+  } catch (e) {
+    $("area-sum").textContent = `Couldn't load the map: ${e.message}.`;
+  }
+  AREA.loading = false;
+}
+function drawArea() {
+  const m = AREA.map, [lon0, lat0, kx, ky] = m.project;
+  const pins = AREA.pins.map((p) => {
+    const x = ((p.lon - lon0) * kx).toFixed(1), y = ((lat0 - p.lat) * ky).toFixed(1);
+    return `<circle class="pin" cx="${x}" cy="${y}" r="6"/><text class="pin-label" x="${x}" y="${y}" dominant-baseline="middle">${esc(p.name)}</text>`;
+  }).join("");
+  $("area-map").innerHTML = `<svg viewBox="0 0 ${m.width} ${m.height}" role="group" aria-label="Berlin's neighbourhoods">` +
+    m.ortsteile.map((o) => `<path class="ot" d="${o.d}" data-name="${esc(o.name)}" tabindex="0" role="button" ` +
+                           `aria-label="${esc(o.name)} (${esc(o.district)})"></path>`).join("") +
+    m.districts.map((d) => `<path class="bz" d="${d.d}"></path>`).join("") +
+    m.ortsteile.map((o) => `<text class="ot-label" x="${o.x}" y="${o.y}" data-name="${esc(o.name)}">${esc(o.name)}</text>`).join("") +
+    pins + "</svg>";
+  paintArea();
+  frame();
+}
+// Zoomed in on what's painted, with room round it for the neighbours (and the pins); else all of Berlin.
+function frame() {
+  const svg = $("area-map").querySelector("svg"), m = AREA.map;
+  AREA.framed = !!svg.getBoundingClientRect().width;  // not while Settings is out of sight: render does it once it's back
+  if (!AREA.framed) return;
+  let box = [0, 0, m.width, m.height];
+  const painted = [...svg.querySelectorAll(".ot.red, .ot.orange"), ...svg.querySelectorAll(".pin")].map((p) => p.getBBox());
+  if (AREA.zoom && painted.length && painted[0].width) {
+    let [x0, y0] = [Math.min(...painted.map((b) => b.x)), Math.min(...painted.map((b) => b.y))];
+    let [x1, y1] = [Math.max(...painted.map((b) => b.x + b.width)), Math.max(...painted.map((b) => b.y + b.height))];
+    const pad = Math.max(40, 0.15 * Math.max(x1 - x0, y1 - y0));
+    [x0, y0, x1, y1] = [Math.max(0, x0 - pad), Math.max(0, y0 - pad), Math.min(m.width, x1 + pad), Math.min(m.height, y1 + pad)];
+    box = [x0, y0, x1 - x0, y1 - y0].map((v) => +v.toFixed(1));
+  }
+  svg.setAttribute("viewBox", box.join(" "));
+  $("area-zoom").textContent = AREA.zoom ? "All of Berlin" : "Zoom to the area";
+  $("area-zoom").setAttribute("aria-pressed", String(!AREA.zoom));
+  AREA.fitted = "";
+  fitLabels();
+}
+// Names at about 11 px on screen, however wide the map is and however far it's zoomed in (a phone gets fewer): the
+// painted neighbourhoods' first, then the biggest, each where it roughly fits and doesn't run into one already
+// there. The rest say theirs below the map when pointed at. Again when the map's width or zoom changes.
+function fitLabels() {
+  const svg = $("area-map").querySelector("svg"), width = svg?.getBoundingClientRect().width;
+  const seen = `${width}:${svg?.getAttribute("viewBox")}`;
+  if (!width || seen === AREA.fitted) return;
+  AREA.fitted = seen;
+  const per = svg.viewBox.baseVal.width / width;  // map units per screen pixel
+  svg.style.setProperty("--label", `${(11 * per).toFixed(2)}px`);
+  const labels = [...svg.querySelectorAll(".ot-label")].map((t) => {
+    const region = svg.querySelector(`.ot[data-name="${CSS.escape(t.dataset.name)}"]`).getBBox();
+    return { t, region, painted: AREA.paint.has(t.dataset.name), size: region.width * region.height };
+  }).sort((a, b) => b.painted - a.painted || b.size - a.size);
+  const placed = [], gap = 2 * per, view = svg.viewBox.baseVal;
+  for (const pin of svg.querySelectorAll(".pin")) {  // [bonus] daily places: 6 px dots, named on their right
+    const x = +pin.getAttribute("cx"), label = pin.nextElementSibling;
+    pin.setAttribute("r", (6 * per).toFixed(2));
+    label.setAttribute("x", (x + 10 * per).toFixed(2));
+    placed.push(pin.getBBox(), label.getBBox());
+  }
+  for (const { t, region } of labels) {
+    t.style.display = "";
+    const b = t.getBBox();
+    const clash = placed.some((p) => b.x < p.x + p.width + gap && p.x < b.x + b.width + gap &&
+                                     b.y < p.y + p.height + gap && p.y < b.y + b.height + gap);
+    const fits = b.width <= region.width * 1.3 && b.height <= region.height * 1.2 && b.x >= view.x &&
+                 b.y >= view.y && b.x + b.width <= view.x + view.width && b.y + b.height <= view.y + view.height;
+    if (fits && !clash) placed.push(b); else t.style.display = "none";
+  }
+}
+function paintArea() {
+  if (!AREA.map) return;
+  for (const p of $("area-map").querySelectorAll(".ot")) {
+    const c = AREA.paint.get(p.dataset.name);
+    p.classList.toggle("red", c === "red");
+    p.classList.toggle("orange", c === "orange");
+    p.classList.toggle("at", p.dataset.name === AREA.at);
+  }
+  const zips = { red: 0, orange: 0 };
+  for (const shares of Object.values(AREA.map.postcodes)) {
+    const c = postcodeColour(shares, AREA.paint);
+    if (c) zips[c]++;
+  }
+  const dirty = areaDirty();
+  const count = (c) => `<b>${picked(AREA.paint, c).length}</b> neighbourhood${picked(AREA.paint, c).length === 1 ? "" : "s"} ` +
+                       `(${zips[c]} postcode${zips[c] === 1 ? "" : "s"})`;
+  $("area-sum").innerHTML = `Red: ${count("red")} · Orange: ${count("orange")}` +
+    (AREA.saving ? ` · <span class="dirty">Saving and re-checking every flat…</span>` : dirty ? ` · <span class="dirty">Not saved yet</span>` : "");
+  $("area-save").disabled = $("area-undo").disabled = !dirty || AREA.saving;
+  $("area-save").textContent = AREA.saving ? "Saving…" : "Save";
+  for (const b of $("area-brush").querySelectorAll("[data-brush]")) b.setAttribute("aria-checked", String(b.dataset.brush === AREA.brush));
+  $("area-lists").innerHTML = ["red", "orange"].map((c) => {
+    const names = picked(AREA.paint, c);
+    return `<div><span class="swatch ${c}"></span><b>${c === "red" ? "Red" : "Orange"}:</b> ${names.length ? esc(names.join(", ")) : "none"}</div>`;
+  }).join("");
+  areaInfo();
+}
+// Below the map: the neighbourhood last pointed at, and what its postcodes come out as with the paint as it is.
+function areaInfo() {
+  const o = AREA.map.ortsteile.find((x) => x.name === AREA.at);
+  if (!o) return;
+  const groups = { red: [], orange: [], "": [] };
+  for (const [code, shares] of Object.entries(AREA.map.postcodes)) {
+    const share = shares[o.name];
+    if (share >= 0.05) groups[postcodeColour(shares, AREA.paint)].push(share >= 0.95 ? code : `${code} (${Math.round(share * 100)} % here)`);
+  }
+  const zips = Object.entries(groups).filter(([, codes]) => codes.length)
+    .map(([c, codes]) => `${c ? c : "left out"}: ${codes.join(", ")}`).join("; ");
+  $("area-info").innerHTML = `<b>${esc(o.name)}</b> (${esc(o.district)}) · ${COLOUR_NAMES[AREA.paint.get(o.name) || ""]}. ` +
+                             `Its postcodes come out ${esc(zips || "none")}.`;
+}
+// A click paints the neighbourhood with the brush, or clears it if it's that colour already; a drag (with a mouse)
+// does the same to every one it crosses as to the first.
+function brushFor(name) { return AREA.brush && AREA.paint.get(name) !== AREA.brush ? AREA.brush : ""; }
+function paintOne(name, colour) {
+  if (colour) AREA.paint.set(name, colour); else AREA.paint.delete(name);
+  AREA.at = name;
+  paintArea();
+}
+$("area-map").addEventListener("pointerdown", (e) => {
+  const p = e.target.closest(".ot");
+  if (!p || e.button !== 0) return;
+  AREA.drag = { colour: brushFor(p.dataset.name), mouse: e.pointerType === "mouse" };
+  paintOne(p.dataset.name, AREA.drag.colour);
+  if (AREA.drag.mouse) e.preventDefault();  // no text selection while dragging
+});
+$("area-map").addEventListener("pointerover", (e) => {
+  const p = e.target.closest(".ot");
+  if (!p) return;
+  if (AREA.drag?.mouse && e.buttons & 1) {
+    if ((AREA.paint.get(p.dataset.name) || "") !== AREA.drag.colour) paintOne(p.dataset.name, AREA.drag.colour);
+  } else if (e.pointerType === "mouse" && AREA.at !== p.dataset.name) {
+    AREA.at = p.dataset.name;
+    paintArea();
+  }
+});
+addEventListener("pointerup", () => { AREA.drag = null; });
+$("area-map").addEventListener("keydown", (e) => {
+  const p = e.target.closest(".ot");
+  if (!p || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault();
+  paintOne(p.dataset.name, brushFor(p.dataset.name));
+});
+$("area-map").addEventListener("focusin", (e) => {
+  const p = e.target.closest(".ot");
+  if (p) { AREA.at = p.dataset.name; paintArea(); }
+});
+$("area-brush").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-brush]");
+  if (b) { AREA.brush = b.dataset.brush; paintArea(); }
+});
+$("area-undo").addEventListener("click", () => { AREA.paint = new Map(AREA.saved); paintArea(); });
+$("area-zoom").addEventListener("click", () => { AREA.zoom = !AREA.zoom; if (AREA.map) frame(); });
+$("area-save").addEventListener("click", async () => {
+  const draft = new Map(AREA.paint), red = picked(draft, "red"), orange = picked(draft, "orange");
+  AREA.saving = true;
+  paintArea();
+  let r, said;
+  try {
+    r = await fetch("/api/area", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ red, orange }) });
+    said = r.ok ? await r.json() : await r.text();
+  } catch {
+    said = "Is homefind still running?";
+  }
+  AREA.saving = false;
+  if (r?.ok) {
+    AREA.saved = draft;
+    toast(`Saved: ${said.red} red and ${said.orange} orange postcodes. ` +
+          (said.changed ? `${said.changed} flat${said.changed === 1 ? "" : "s"} came out differently.` : "No flat came out differently."));
+    poll();
+  } else {
+    toast(`Couldn't save the map: ${r?.status === 404 && update ? updating() : said}`);
+  }
+  paintArea();
+});
+addEventListener("beforeunload", (e) => { if (areaDirty()) e.preventDefault(); });
+addEventListener("resize", () => { if (state.tab === SETTINGS) fitLabels(); });
+
 async function post(path, body) {  // the error says what went wrong, in words
   let r;
   try {
@@ -1200,6 +1464,7 @@ for (const type of ["pointerdown", "pointermove", "keydown", "wheel", "scroll", 
 function reloadWhenAway() {
   if (!stale || update || !(document.hidden || Date.now() - touchedAt >= AWAY_MS)) return;
   if (!$("toast").hidden || [...editedAt.values()].includes(Infinity)) return;  // an Undo on offer, or a save on its way
+  if (areaDirty() || AREA.saving) return;  // the map in Settings, painted but not saved
   try {
     sessionStorage.setItem(RESUME, JSON.stringify({
       at: Date.now(), tab: state.tab, picked: state.picked, q: state.q, shown: state.shown, prevSeen, view: view(),

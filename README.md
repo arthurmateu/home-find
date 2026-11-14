@@ -90,9 +90,9 @@ start (saved halfway through an edit, say) tries again every half minute.
 - **Matches / Good / Applied / Hidden** tabs (bookmarkable: `/#applied`).
   A flat that passes the rules goes on one of the first two, by where it is
   and how many rooms it has (`tier` in `homefind/rules.py`): **Matches** have 2+
-  rooms (`wanted_rooms`) in the red area (`zip_codes`); **Good** have fewer
+  rooms (`wanted_rooms`) in the red area; **Good** have fewer
   there (1 or 1.5, or the ad doesn't say), or 2+ in the orange area round it
-  (`edge_zip_codes`, "in the orange area" under Cons). Fewer rooms in the
+  ("in the orange area" under Cons). Fewer rooms in the
   orange (or the ad doesn't say) is too little that far out: those aren't
   shown, pushed or applied to at all. A flat in the orange 20 minutes or less from a
   `[bonus] daily` place with `boost = true` (door to door, as on its card) goes
@@ -149,7 +149,14 @@ start (saved halfway through an edit, say) tries again every half minute.
   site has two ads that could be it (identical flats in one building), they
   all keep their own cards. `FIRST_CHOICE` in `homefind/web.py` is the site
   that's opened first.
-- **⚙ Settings** (`/#settings`), in place of the cards: the **Full auto**,
+- **⚙ Settings** (`/#settings`), in place of the cards: **Where to look**, a
+  map of Berlin's 96 neighbourhoods (Ortsteile) to paint red or orange (click
+  one, or drag across several with a mouse; it starts zoomed in on what's
+  painted, **All of Berlin** shows the rest). Pointing at one says which
+  postcodes it has and what they come out as; **Save** keeps it in
+  `data/settings.json` (over `[area]` in `config.toml`), puts it to work
+  straight away, and re-checks every stored flat against it, as `--recheck`
+  does (a few seconds). Then the **Full auto**,
   **Autofill** and **Autofill + send** switches (see [Applying](#applying)
   below) and the Firefox helper's state, and **Expand descriptions**, to have
   every card's description open (it's kept per browser). While Full auto is
@@ -468,7 +475,7 @@ python3 -m homefind --serve          # web UI only, no polling
 python3 -m homefind --dry-run        # evaluate what's online now, print every verdict, store nothing
 python3 -m homefind --only immoscout,kleinanzeigen
 python3 -m homefind --rejected 50    # what got filtered out, and why
-python3 -m homefind --recheck        # re-apply the rules after editing config.toml
+python3 -m homefind --recheck        # re-apply the rules after editing config.toml (Settings' map does it itself)
 python3 -m homefind --check-offline  # look up every stored ad now and file away the offline ones
 python3 -m homefind --geocode        # place every listing on the map now (and fetch data/nearby.json, the trips to work, the internet)
 python3 -m homefind --no-push        # store + print, no notifications
@@ -487,9 +494,11 @@ isn't loaded again, but never shown (`--rejected` lists them, with why).
 **Hard rejects:** over budget (over `max_warm_rent`, 982 € warm; the warm rent is
 estimated from the cold rent at 55 € plus 2.8 €/m², `extra_costs_base` and `extra_costs_per_sqm`, if
 that's all there is), outside the
-area (by postcode: `zip_codes` is the red area, `edge_zip_codes` the orange one round it,
-every other postcode is dropped outright; the portal's neighbourhood label,
-`names` / `edge_names`, only when there is no postcode), a title naming
+area (by postcode: the neighbourhoods painted red or orange in ⚙ Settings, or `[area]`'s
+`red` and `orange`, are turned into postcodes in `homefind/area.py`: one at least half in
+the red is red, else one at least half in the red and orange together is orange, and every
+other postcode is dropped outright; the portal's neighbourhood label only when there is no
+postcode), a title naming
 another district ("… Berlin Neukölln"), under
 `min_size_sqm`, swap offers ("Tauschwohnung", ~85% of cheap IS24 results),
 wanted ads, cellars/parking/offices, WG rooms, temporary/sublet/holiday flats,

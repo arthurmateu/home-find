@@ -6,6 +6,8 @@ import copy
 import tomllib
 from pathlib import Path
 
+from . import area
+
 DEFAULTS: dict = {
     "search": {
         "max_warm_rent": 1000,
@@ -24,7 +26,9 @@ DEFAULTS: dict = {
         "suspicious_below_eur_sqm": 10.0,
         "scam_threshold": 3,
     },
-    # Where to look is yours to say, in config.toml: there's no area by default, so nothing matches.
+    # Where to look is yours to say, on the map in the web page's ⚙ Settings or in config.toml: there's
+    # no area by default, so nothing matches. red and orange are neighbourhoods (Ortsteile), turned into
+    # the four lists after them by area.place; without them, those lists are read as they are.
     "area": {
         "zip_codes": [],       # the red area: Matches (with fewer than wanted_rooms: Good), see rules.tier
         # The orange area: Good (with fewer rooms: not shown). Every other postcode is outside the
@@ -142,4 +146,5 @@ def load(path: str | Path) -> dict:
     for section, k in (("run", "db_path"), ("apply", "profile")):
         p = Path(cfg[section][k]).expanduser()
         cfg[section][k] = str(p if p.is_absolute() else root / p)
+    area.load(cfg)  # the neighbourhoods picked in ⚙ Settings, next to the database
     return cfg
