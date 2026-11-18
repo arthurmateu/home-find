@@ -22,6 +22,7 @@ The userscript reports each step (POST /api/apply-report), which the cards show.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -92,14 +93,28 @@ def set_switches(store: Store, changes: dict[str, bool]) -> dict[str, bool]:
     return now
 
 
-def version() -> str:
-    """The userscript's version: Tampermonkey updates it when this goes up."""
-    return f"1.{int(USERSCRIPT.stat().st_mtime)}"
+def version(store: Store) -> str:
+    """The userscript's version. It goes up when apply.user.js's text changes (not just its file's time, as
+    with a git checkout), and only up: Tampermonkey only takes a higher one. Kept in meta as helper_build."""
+    digest = hashlib.sha256(USERSCRIPT.read_bytes()).hexdigest()[:16]
+    seen = json.loads(store.meta_get("helper_build") or "null")
+    if seen and seen["hash"] == digest:
+        return seen["version"]
+    n = int(USERSCRIPT.stat().st_mtime)  # the first time: as it went by before
+    if seen:
+        n = max(int(time.time()), int(seen["version"].split(".")[1]) + 1)
+    store.meta_set("helper_build", json.dumps({"hash": digest, "version": f"1.{n}"}))
+    return f"1.{n}"
 
 
-def userscript(cfg: dict) -> str:
+# What an out-of-date helper is told when it asks for apply.toml's details (and shows in the ad's corner box).
+OUTDATED = ("homefind has a newer Firefox helper: press Update helper in the ad's corner box (or Update in "
+            "homefind's ⚙ Settings), then it carries on")
+
+
+def userscript(cfg: dict, store: Store) -> str:
     return USERSCRIPT.read_text(encoding="utf-8").replace("__PORT__", str(cfg["run"]["web_port"])) \
-                                                  .replace("__VERSION__", version())
+                                                  .replace("__VERSION__", version(store))
 
 
 def key_of(store: Store, site: str, ad: str) -> str | None:

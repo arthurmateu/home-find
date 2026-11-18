@@ -96,7 +96,8 @@
     method, url: HOMEFIND + path, timeout: 10000,
     headers: { "Content-Type": "application/json" }, data: body ? JSON.stringify(body) : undefined,
     onload: (r) => r.status < 300 ? done(r.responseText ? JSON.parse(r.responseText) : null)
-                                  : fail(new Error(r.responseText || `homefind answered HTTP ${r.status}`)),
+                                  : fail(Object.assign(new Error(r.responseText || `homefind answered HTTP ${r.status}`),
+                                                       { status: r.status })),
     onerror: () => fail(new Error(`homefind isn't running (${HOMEFIND})`)),
     ontimeout: () => fail(new Error("homefind didn't answer")),
   }));
@@ -106,7 +107,7 @@
   };
   const tell = (step, note, by) => report(step, { note, by });
 
-  // ---- the box in the corner: what it did, and "✉ Fill in"
+  // ---- the box in the corner: what it did, and "✉ Fill in" (or "⟳ Update helper", see offerUpdate)
   let box;
   function panel() {
     if (box) return box;
@@ -122,12 +123,33 @@
       button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer;
                background: #1f6f5c; color: #fff; }
       button:disabled { opacity: .6; cursor: default; }
-    </style><div class="box"><div class="head"><b>homefind</b><button id="go">✉ Fill in</button></div><p id="say" hidden></p></div>`;
+    </style><div class="box"><div class="head"><b>homefind</b><button id="go">✉ Fill in</button>` +
+      `<button id="up" hidden>⟳ Update helper</button></div><p id="say" hidden></p></div>`;
     document.documentElement.append(host);
-    box = { host, say: root.getElementById("say"), go: root.getElementById("go") };
+    box = { host, say: root.getElementById("say"), go: root.getElementById("go"), up: root.getElementById("up") };
     box.go.addEventListener("click", () => run("fill"));
+    box.up.addEventListener("click", () => {
+      updating = true;
+      window.open(HOMEFIND + "/homefind.user.js", "_blank");  // Tampermonkey's install page, in a tab of its own
+    });
     return box;
   }
+  // homefind has a newer helper than this one (it says so on an ad, or won't hand this one apply.toml's
+  // details): the corner box offers it instead of ✉ Fill in. Back on this tab after Update helper, the page
+  // reloads with the new one, which carries on with what this one was asked to do (`how`, see run).
+  let updating = false, resume = null;
+  function offerUpdate(note, how) {
+    const b = panel();
+    if (how) resume = how;
+    b.go.hidden = true;
+    b.up.hidden = false;
+    say(note.replace(/\.?$/, "."), "wait");
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!updating || document.visibilityState !== "visible") return;
+    if (resume && adId()) sessionStorage.setItem(`homefind:${adId()}`, resume);
+    location.reload();
+  });
   function say(text, kind = "") {
     const b = panel();
     b.say.textContent = text;
@@ -348,7 +370,7 @@
     say("Filling in the form…");
     tell("filling", "Filling in the form in Firefox…");
     try {
-      const profile = await call("GET", "/api/apply-profile");
+      const profile = await call("GET", `/api/apply-profile?version=${VERSION}`);
       const r = await fill(profile, how !== "fill");
       report("form", { url: location.href, form: { ...r, submit: !!r.submit } });
       if (r.already) {
@@ -376,6 +398,10 @@
       say(note, problems.length ? "wait" : "");
       tell("ready", (how === "send" ? "Not sent by itself. " : "") + note.replace("Check the form", "Check the form in Firefox"));
     } catch (e) {
+      if (e.status === 426) {  // this helper is out of date
+        offerUpdate(e.message, how);
+        return tell("failed", `Not filled in: ${e.message}.`);
+      }
       say(`Couldn't fill it in: ${e.message}`, "bad");
       tell("failed", `Couldn't fill it in: ${e.message}`);
     } finally {
@@ -504,7 +530,7 @@
       shownFor = adId();
       panel().host.hidden = !shownFor;
       say("");
-      if (shownFor) call("GET", `/api/apply-hello?version=${VERSION}`).catch(() => {});
+      if (shownFor) call("GET", `/api/apply-hello?version=${VERSION}`).then((r) => r?.outdated && offerUpdate(r.note)).catch(() => {});
     };
     update();
     setInterval(update, 1000);

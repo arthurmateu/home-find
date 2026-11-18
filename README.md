@@ -343,7 +343,12 @@ Setting it up, once:
 2. **Install Firefox helper** in the header (while homefind runs), then Install
    in Tampermonkey. The link goes away once the helper has been on an ad; it's
    back as **Update Firefox helper** when homefind has a newer one (Tampermonkey
-   also updates it by itself, once a day).
+   also updates it by itself, once a day). An out-of-date helper doesn't fill in
+   anything: on an ad, its corner box says so and has **⟳ Update helper**, which
+   opens Tampermonkey's install page; back on the ad's tab, it reloads and
+   carries on with the new one (filling in or sending, as it was asked to). Full
+   auto's card and phone notification say so too. The version only goes up when
+   `homefind/apply.user.js` itself changes.
 3. Be logged in to ImmoScout24 and Immowelt in Firefox.
 
 Full auto opens ads with Windows' Firefox (`firefox` under `[apply]` names

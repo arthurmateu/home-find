@@ -197,7 +197,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
 def helper(store: Store) -> str | None:
     """The Firefox helper (apply.user.js) as last heard from: None (never), "current" or "outdated"."""
     seen = json.loads(store.meta_get("apply_helper") or "null")
-    return seen and ("current" if seen["version"] == apply.version() else "outdated")
+    return seen and ("current" if seen["version"] == apply.version(store) else "outdated")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -265,8 +265,19 @@ class Handler(BaseHTTPRequestHandler):
             data = self._read(listings=path == "/api/listings")
             return self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.applier and path == "/homefind.user.js":  # the Firefox helper, for Tampermonkey to install
-            return self._send(200, apply.userscript(self.cfg).encode(), "text/javascript; charset=utf-8")
+            with self._store() as store:
+                script = apply.userscript(self.cfg, store)
+            return self._send(200, script.encode(), "text/javascript; charset=utf-8")
         if self.applier and path == "/api/apply-profile":  # the helper, about to fill in a form
+            # Not for an old helper (one from before it said its version here, too): it might fill
+            # apply.toml's details in wrong. 426 Upgrade Required, with what to do.
+            version = parse_qs(urlsplit(self.path).query).get("version", [""])[0]
+            with self._store() as store:
+                if version:
+                    store.meta_set("apply_helper", json.dumps({"version": version, "at": datetime.now().isoformat()}))
+                current = apply.version(store)
+            if version != current:
+                return self._send(426, apply.OUTDATED.encode())
             profile, problem = apply.load_profile(self.cfg["apply"]["profile"])
             if problem:
                 return self._send(409, problem.encode())
@@ -282,7 +293,9 @@ class Handler(BaseHTTPRequestHandler):
             version = parse_qs(urlsplit(self.path).query).get("version", [""])[0]
             with self._store() as store:
                 store.meta_set("apply_helper", json.dumps({"version": version, "at": datetime.now().isoformat()}))
-            return self._send(204)
+                outdated = version != apply.version(store)
+            return self._send(200, json.dumps({"outdated": outdated, "note": apply.OUTDATED if outdated else ""}).encode(),
+                              "application/json; charset=utf-8")
         self._send(404, b"not found")
 
     def do_POST(self):
