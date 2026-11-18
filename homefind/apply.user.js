@@ -74,6 +74,7 @@
     ["Selbstständige:r", "Selbstständige(r)", "Self-employed"], ["Beamter:Beamtin", "Beamte(r)", "Civil servant"],
     ["Auszubildende:r", "Auszubildende(r)", "Trainee"], ["Student:in", "Studierende(r)", "Student"],
     ["Arbeitssuchende:r", "Arbeitssuchende(r)", "Job seeker"], ["Rentner:in", "Rentner(in)", "Retired"],
+    ["Befristet", "Fixed-term"], ["Unbefristet", "Permanent"],
     ["Monatliches netto Haushaltseinkommen", "Haushalts-Nettoeinkommen", "Monthly net household income"],
     ["Bewerbungsunterlagen", "Application documents"], ["Vorhanden", "Available"], ["Nicht vorhanden", "Not available"],
     ["Nutzung für gewerbliche Zwecke", "Use for commercial purposes"],
@@ -257,51 +258,59 @@
     const email = [...root.querySelectorAll("input")].find((el) => el.type === "email" || /^e-?mail/i.test(norm(labelOf(el))));
     const loggedIn = !email || email.disabled || email.readOnly || !!email.value;
     const native = (el) => el.matches("input, select, textarea");
-    for (const [name, want] of Object.entries(fields)) {
-      const words = alike(name);
-      const free = controls.filter((c) => !used.has(c) && ![...used].some((u) => u.contains(c) || c.contains(u)));
-      const exact = (c) => words.includes(norm(labels.get(c)));
+    // A label can be given a list: it's for forms that ask two things under one label (ImmoScout24's
+    // "Beschäftigungsart" is Angestellte:r … or, on some ads, Befristet/Unbefristet). Each field with
+    // that label gets the first of them it has an option for.
+    for (const [name, given] of Object.entries(fields)) {
+      const words = alike(name), exact = (c) => words.includes(norm(labels.get(c)));
       const starts = (c) => words.some((w) => w && norm(labels.get(c)).startsWith(w));
       // The browser's own field before one of the site's making with the same label (Immowelt's phone
       // number has its country picker).
-      const el = free.find((c) => exact(c) && native(c)) || free.find(exact) ||
-                 free.find((c) => starts(c) && native(c)) || free.find(starts);
-      if (!el) continue;  // this ad's form doesn't ask for it
-      used.add(el);
-      if (radio(el)) {  // the one whose label is the option
-        const options = optionsOf(el), opt = pick(options, want, labelOf);
-        options.forEach((o) => used.add(o));
-        if (opt && !opt.checked) opt.click();
+      const order = [(c) => exact(c) && native(c), exact, (c) => starts(c) && native(c), starts];
+      const has = (c, w) => c.tagName !== "SELECT" || !!pick([...c.options], w, (o) => o.text);
+      for (const left = [].concat(given); left.length;) {
+        const free = controls.filter((c) => !used.has(c) && ![...used].some((u) => u.contains(c) || c.contains(u)));
+        const fits = (c) => left.some((w) => has(c, w));  // among fields with one label, the one with the option
+        const el = order.map((t) => free.find((c) => t(c) && fits(c))).find(Boolean) || order.map((t) => free.find(t)).find(Boolean);
+        if (!el) break;  // this ad's form doesn't ask for it (or not again)
+        const want = left.find((w) => has(el, w)) ?? left[0];
+        left.splice(left.indexOf(want), 1);
+        used.add(el);
+        if (radio(el)) {  // the one whose label is the option
+          const options = optionsOf(el), opt = pick(options, want, labelOf);
+          options.forEach((o) => used.add(o));
+          if (opt && !opt.checked) opt.click();
+          await sleep(60);
+          const why = !opt ? `no option “${want}” (it has ${options.map(labelOf).join(", ")})`
+                    : opt.checked ? "" : `“${labelOf(opt)}” didn't get picked`;
+          if (why) unset.push([labels.get(el), why]); else filled.push(labels.get(el));
+          continue;
+        }
+        let why = "", expect = want;  // what the field should show then: for a dropdown, the option picked
+        if (el.matches("input[type=checkbox], [role=switch], [role=checkbox]")) {
+          if (isOn(el) !== !!want) el.click();
+        } else if (el.tagName === "SELECT") {
+          const opts = [...el.options];
+          const opt = pick(opts, want, (o) => o.text);
+          if (opt) { put(el, opt.value); expect = opt.text.trim(); }
+          else why = `no option “${want}” (it has ${opts.map((o) => o.text.trim()).filter(Boolean).join(", ")})`;
+        } else if (!native(el)) {  // a dropdown of its own making: open it, pick the option
+          el.click();
+          await sleep(400);
+          const opts = [...document.querySelectorAll("[role=option]")].filter(shown);
+          const opt = pick(opts, want, textOf);
+          if (opt) { expect = textOf(opt); opt.click(); }
+          else { why = `no option “${want}” (it has ${opts.map(textOf).filter(Boolean).join(", ")})`; el.click(); }
+        } else {
+          put(el, String(want));
+        }
         await sleep(60);
-        const why = !opt ? `no option “${want}” (it has ${options.map(labelOf).join(", ")})`
-                  : opt.checked ? "" : `“${labelOf(opt)}” didn't get picked`;
+        // (a dropdown's button can show an arrow or the like next to the option)
+        const ownDropdown = !native(el) && !el.matches("[role=switch], [role=checkbox]");
+        const shows = ownDropdown ? norm(valueOf(el)).includes(norm(expect)) : same(valueOf(el), expect);
+        if (!why && !shows) why = `shows “${valueOf(el)}” instead`;
         if (why) unset.push([labels.get(el), why]); else filled.push(labels.get(el));
-        continue;
       }
-      let why = "", expect = want;  // what the field should show then: for a dropdown, the option picked
-      if (el.matches("input[type=checkbox], [role=switch], [role=checkbox]")) {
-        if (isOn(el) !== !!want) el.click();
-      } else if (el.tagName === "SELECT") {
-        const opts = [...el.options];
-        const opt = pick(opts, want, (o) => o.text);
-        if (opt) { put(el, opt.value); expect = opt.text.trim(); }
-        else why = `no option “${want}” (it has ${opts.map((o) => o.text.trim()).filter(Boolean).join(", ")})`;
-      } else if (!native(el)) {  // a dropdown of its own making: open it, pick the option
-        el.click();
-        await sleep(400);
-        const opts = [...document.querySelectorAll("[role=option]")].filter(shown);
-        const opt = pick(opts, want, textOf);
-        if (opt) { expect = textOf(opt); opt.click(); }
-        else { why = `no option “${want}” (it has ${opts.map(textOf).filter(Boolean).join(", ")})`; el.click(); }
-      } else {
-        put(el, String(want));
-      }
-      await sleep(60);
-      // (a dropdown's button can show an arrow or the like next to the option)
-      const ownDropdown = !native(el) && !el.matches("[role=switch], [role=checkbox]");
-      const shows = ownDropdown ? norm(valueOf(el)).includes(norm(expect)) : same(valueOf(el), expect);
-      if (!why && !shows) why = `shows “${valueOf(el)}” instead`;
-      if (why) unset.push([labels.get(el), why]); else filled.push(labels.get(el));
     }
 
     // Asked for, but neither the site nor apply.toml filled it in.
