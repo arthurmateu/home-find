@@ -70,6 +70,7 @@ SAID = [
     (r"(Hinterhaus|Seitenflügel|Quergebäude|Gartenhaus)", r"\1"),  # the page explains these: they're very Berlin
     (r"faces the courtyard", "Virado para o pátio"),
     (r"semi-basement", "Souterrain"),
+    (r"no kitchen", "Sem Einbauküche"),
     (r"too residential\?", "Talvez bem residencial"),
     (r"too residential", "Região bem residencial"),
     # the notes

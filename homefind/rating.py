@@ -19,7 +19,7 @@ Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; stre
          public transport, whichever is quicker, down to none from 40 min ([bonus] daily, in config.local.toml;
          none for one with score = false; one with boost = true also takes a flat in the orange
          a tier up within 20 min, see boost),
-         minus: scam signs (8 per point), Ablöse, estimated rent, semi-basement.
+         minus: scam signs (8 per point), Ablöse, estimated rent, no fitted kitchen 5, semi-basement.
 IS24 Plus-only listings aren't marked down: you're a Plus member.
 Notes, worth no points: too residential (see residential), Altbau.
 """
@@ -43,6 +43,20 @@ FEATURES = [  # (points, label, pattern); "kein Balkon" / "ohne EBK" don't count
     (1, "garden", r"\bgarten\b|gartenanteil|gartennutzung"),
 ]
 MAX_FEATURES = 10
+# No fitted kitchen: you'd have to buy and fit one. ImmoScout24 and Kleinanzeigen ads tick it or don't
+# (signals["features"], once the ad is loaded), so there no tick means none; on the other sites only an ad
+# that says so ("ohne Einbauküche") counts. Either way, not when the text names a stove and a sink, a
+# Küchenzeile, a kitchen that stays, ...: a basic kitchen, which is what matters.
+NO_KITCHEN = 5
+KITCHEN_FIELD = ("immoscout", "kleinanzeigen")
+KITCHEN_TEXT = (r"einbauküche|\bebk\b|küchenzeile|pantryküche|kochnische|fitted kitchen"
+                r"|\w*herd\w*\W+(\w+\W+){0,4}\w*spüle|\w*spüle\w*\W+(\w+\W+){0,4}\w*herd"  # "Herd und eine Spüle"
+                r"|küche (ist |wird )?(vorhanden|inklusive|inkl\b|übernommen)|küche bleibt"
+                r"|küche mit (einem |einer )?\S*(herd|spüle|geräten|ceran|induktion)"
+                r"|(neue|moderne|ausgestattete|vollständige|komplette|möblierte)\w* küche")
+NO_KITCHEN_TEXT = re.compile(r"\b(ohne|keine?)\s+(einbau)?küche|\b(ohne|keine?)\s+ebk\b|küche (ist )?nicht vorhanden"
+                             r"|küche (muss|ist) (vom mieter|selbst|ohne ausstattung|nicht bestandteil)"
+                             r"|mieterseits einzubauen|\bno (fitted )?kitchen|without (a )?kitchen", re.I)
 GOING_RATE = (550, 9.2)  # a flat in the area goes for about 550 € + 9.2 € a m², warm (see going_rate)
 DEAL = 10                # a good deal: the rent well below that. You'd keep it for years, on a long lease
 DEAL_BELOW = (0.10, 0.40)  # its points: none up to 10 % below, all from 40 % below
@@ -381,6 +395,9 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         parts.append((-6, "asks for Ablöse"))
     if verdict.warm_estimated:
         parts.append((-2, "warm rent is an estimate"))
+    kitchen = any(label == "fitted kitchen" for _, label in found) or _has(KITCHEN_TEXT, text)
+    if not kitchen and (NO_KITCHEN_TEXT.search(text) or (listing.source in KITCHEN_FIELD and "features" in sig)):
+        parts.append((-NO_KITCHEN, "no fitted kitchen: you'd have to buy and fit one", "no kitchen"))
     if _has(r"souterrain|tiefparterre|kellerwohnung", text) or (floor or 0) < 0:
         parts.append((-5, "semi-basement (Souterrain)", "semi-basement"))
 

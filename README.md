@@ -213,7 +213,9 @@ start (saved halfway through an edit, say) tries again every half minute.
   go every day (`[bonus] daily`, in `config.local.toml`) its own `points` (9 if it doesn't set them, none with
   `score = false`): all of them up to 15 minutes door to door, on foot or by public transport, whichever is
   quicker (as on the card), sliding to none from 40 minutes, so one place can count for more than another;
-  until BVG's planner has answered for a flat, its walk counts; minus scam signs, Ablöse, an estimated warm rent, semi-basement. ImmoScout Plus-only listings aren't
+  until BVG's planner has answered for a flat, its walk counts; minus scam signs, Ablöse, an estimated warm rent,
+  no fitted kitchen 5 (on ImmoScout24 and Kleinanzeigen, an ad without the box ticked; elsewhere one that says so,
+  "ohne Einbauküche"; not when the text names a stove and a sink, a Küchenzeile, ...), semi-basement. ImmoScout Plus-only listings aren't
   marked down (you're a member). Tune it in `homefind/rating.py`. Push
   notifications start with the score.
   What's within walking distance needs the flat's house: ImmoScout24's pin
@@ -233,7 +235,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   scam signs marked ⚠ (see Filtering), then what to know before going for it
   (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse, "warm estimated", with how on
   hover: "700 € cold + ~173 € Nebenkosten (55 € + 2.8 €/m² × 46 m², typically ±40 €)",
-  furnished, semi-basement, too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
+  furnished, no kitchen, semi-basement, too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,
   whichever is quicker, and how far ("20 min by transport (5.4 km)"; in the
   place's own colour, its `pill`; within 20 minutes the time is in bold, and under Pros when it's worth points), and the
