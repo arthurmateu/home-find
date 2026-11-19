@@ -17,7 +17,9 @@ Besichtigungstermin für diese Wohnung vereinbaren."""
 # is for a label the form uses twice: each field takes the value it has an option for
 # (ImmoScout24 asks "Beschäftigungsart" for your job, or your contract, or both).
 # Fields a form doesn't ask for are skipped, and the e-mail comes from your login.
-# A field the form asks for that's missing here stops auto-apply from sending:
+# A field the form asks for that's missing here stops auto-apply from sending, and
+# so does a dropdown the site set by itself that isn't here (its pick would go out
+# unseen, as ImmoScout24's "Bewerbungsunterlagen: Nicht vorhanden" did):
 # it names the field on the card, and data/apply-last.json lists every field the
 # last form had.
 [form]

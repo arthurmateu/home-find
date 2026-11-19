@@ -341,13 +341,31 @@
     const empty = (el) => radio(el) ? !optionsOf(el).some((o) => o.checked) : valueOf(el) === "" || valueOf(el) === false;
     const missing = [...new Set(controls.filter((el) => required(el) && !used.has(el) && shown(el) && empty(el))
                                         .map((el) => labels.get(el)))];
+    // Dropdowns the site set by itself that apply.toml doesn't mention: its pick would go out unseen (as
+    // ImmoScout24's "Bewerbungsunterlagen: Nicht vorhanden" did), so they hold up sending too.
+    // A dropdown of the site's own making shows its placeholder when nothing's picked; React Aria's (Immowelt's)
+    // keeps a hidden native select next to it, empty then.
+    const dropdown = (el) => !radio(el) && (el.tagName === "SELECT" || !native(el) && !el.matches("[role=switch], [role=checkbox]"));
+    const picked = (el) => {
+      if (native(el)) return !empty(el);
+      const hidden = el.parentElement?.querySelector("[aria-hidden=true] select");
+      if (hidden) return hidden.value !== "";
+      return !empty(el) && !/^(bitte\b|auswählen|wählen|please\b|select\b|choose\b|-+$|–$|—$)/i.test(textOf(el)) &&
+             !el.querySelector("[data-placeholder]");
+    };
+    const preset = [...new Map(controls.filter((el) => dropdown(el) && !used.has(el) && shown(el) && picked(el))
+                                       .map((el) => [labels.get(el), String(valueOf(el))])).entries()]
+      .filter(([label]) => !missing.includes(label));
     const loggedOut = !loggedIn && (SITE.login || !email.value);
     for (const el of controls) {  // mark what's left to do
-      if (missing.includes(labels.get(el)) || unset.some(([l]) => l === labels.get(el))) el.style.outline = "3px solid #e5484d";
+      const label = labels.get(el);
+      if (missing.includes(label) || unset.some(([l]) => l === label) || preset.some(([l]) => l === label)) {
+        el.style.outline = "3px solid #e5484d";
+      }
     }
     const buttons = [...root.querySelectorAll("button, input[type=submit]")].filter(shown);
     const submit = buttons.find((b) => SUBMIT.test(textOf(b) || b.value)) || buttons.find((b) => b.type === "submit");
-    const done = { filled, unset, missing, loggedOut, submit,
+    const done = { filled, unset, missing, preset, loggedOut, submit,
                    fields: controls.map((el) => [labels.get(el) + (radio(el) ? ` › ${labelOf(el)}` : ""),
                                                  el.tagName.toLowerCase() + (el.type ? ":" + el.type : ""),
                                                  String(valueOf(el)).slice(0, 40),
@@ -381,7 +399,8 @@
       const press = sendName(r.submit);
       const problems = [...(r.error ? [r.error] : []), ...(r.loggedOut ? [`you're not logged in to ${SITE.name}`] : []),
                         ...(r.unset || []).map(([label, why]) => `${label}: ${why}`),
-                        ...(r.missing || []).map((label) => `${label}: apply.toml doesn't say`)];
+                        ...(r.missing || []).map((label) => `${label}: apply.toml doesn't say`),
+                        ...(r.preset || []).map(([label, value]) => `${label}: left at ${SITE.name}'s “${value}”, apply.toml doesn't say`)];
       if (how === "send" && !problems.length) {
         say("Sending…");
         for (let i = 0; i < 120 && r.submit.disabled; i++) await sleep(500);  // "Abschicken in 30 s"
