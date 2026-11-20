@@ -110,6 +110,11 @@ TEMP_TEXT = _rx(
     r"|(verfügbar|frei|zeitraum|miete|available)\W{1,3}(vom |von |ab |from )?" + _DATE
     + r" ?(-|–|bis|to|until) ?" + _DATE +
     r"|business[- ]?(apartment|suite)|serviced apartment|boardinghouse|€ ?/ ?nacht|pro nacht|per night"
+    # Holiday-let wording: "Genießen Sie Ihren Aufenthalt … perfekt für Geschäftsreisende, Touristen und
+    # Langzeitgäste" (and Kleinanzeigen's fake ads copy it). Not bare "Gäste": "Gäste-WC" is everywhere.
+    r"|\b(ihren|ihres|deinen|deines) aufenthalt(s|es)?\b|geschäftsreisende|langzeitgäst|\burlauber\b"
+    r"|(für|for) (\w+ ){0,3}(touristen|tourists)\b|\byour stay\b|business travell?ers|holiday (flat|apartment|rental)"
+    r"|vacation rental|ferienwohnung|ferienapartment"
 )
 # Subletting, in the description; see mentions_sublet.
 SUBLET = _rx(r"\bunter(ver)?miet\w*|\bunterzuvermieten\b|\bsub-?(let|leas)\w*")
