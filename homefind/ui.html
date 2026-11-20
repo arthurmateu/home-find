@@ -436,7 +436,13 @@ setTimeout(() => { if (!window.started) location.reload(); }, 30000);
 "use strict";
 const $ = (id) => document.getElementById(id);
 const showError = (msg) => { $("error").textContent = "Something went wrong: " + msg; $("error").hidden = false; };
-window.addEventListener("error", (e) => showError(e.message));
+// Only the page's own: a browser's own scripts in the page (Firefox on iOS's autofill, say, when a <select>
+// is tapped) fail as a bare "Script error." from no file, which isn't ours to show.
+window.addEventListener("error", (e) => {
+  if (!e.error && (!e.filename || /^Script error\.?$/.test(e.message))) return console.warn("not the page's:", e.message);
+  if (e.filename && !e.filename.startsWith(location.origin)) return;
+  showError(e.message);
+});
 window.addEventListener("unhandledrejection", (e) => showError(String(e.reason)));
 
 // Per-browser conveniences only; applied/hidden live in the database.
