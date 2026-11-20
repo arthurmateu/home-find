@@ -264,6 +264,18 @@
   const formPage = () => [...document.querySelectorAll("a[href], iframe[src]")].map((el) => el.href || el.src || "")
     .find((h) => /^https:/.test(h) && new URL(h).pathname !== location.pathname &&
                  (ELSEWHERE.test(h) || (SITE.form?.test(h) && new URL(h).origin === location.origin)));
+  // On a form page of its own (SITE.form, Wohnungshelden's, Immomio's), a form with no message box: HOWOGE's
+  // asks for your name and e-mail only.
+  const bareForm = () => (SITE.form?.test(location.href) || ELSEWHERE.test(location.href)) &&
+    [...document.querySelectorAll("form")].find((f) => f.querySelector("input[type=email], input[required]"));
+  // A form that comes after steps of its own (HOWOGE's: notes to tick, each in a panel with Weiter, outside the
+  // <form>): the box that holds them all.
+  const withSteps = (form) => {
+    for (let p = form.parentElement; p && p !== document.body; p = p.parentElement) {
+      if ([...p.querySelectorAll("button, [role=button]")].some((b) => !form.contains(b) && /^(weiter|next)$/i.test(textOf(b)))) return p;
+    }
+    return form;
+  };
   // "ab sofort" in a field that wants a date (Wohnungshelden's "Ab wann können Sie die Wohnung anmieten?",
   // TT.MM.JJJJ): today's.
   const asDate = (el, want) => {
@@ -330,28 +342,31 @@
                     textOf(document.body).match(/already (contacted|enquired|inquired|messaged)[^.]{0,40}|(you've|you have) (contacted|messaged)[^.]{0,40}|message sent on [\d./]+/i)?.[0];
     if (already && auto) return { already };
     let msg = messageBox();
-    const elsewhere = !msg && formPage();
+    const bare = !msg && bareForm();
+    const elsewhere = !msg && !bare && formPage();
     if (elsewhere) {
       goTo(elsewhere, how);
       return { moved: new URL(elsewhere).hostname };
     }
     const pressed = new Set();
-    for (let round = 0; !msg && round < 3; round++) {
+    for (let round = 0; !msg && !bare && round < 3; round++) {
       const button = opener(pressed);
       if (!button) break;
       pressed.add(button);
       button.click();
       for (let i = 0; i < 40 && !(msg = messageBox()) && !buttonsBut(pressed).some((b) => ADD.test(textOf(b))); i++) await sleep(250);
     }
-    if (!msg) {
+    if (!msg && !bare) {
       const why = pressed.size ? "the contact form didn't open" : "found no button to contact the landlord";
       return { error: SITE.login ? `${why} (are you logged in to ${SITE.name}?)` : why };
     }
     if (pressed.size) await sleep(500);  // let it finish appearing (and fill in what the site knows of you)
-    const root = msg.closest("form") || msg.closest("[role=dialog], dialog") || document.body;
+    const root = (bare && withSteps(bare)) || msg.closest("form") || msg.closest("[role=dialog], dialog") || document.body;
     const filled = [], unset = [];
-    put(msg, message);
-    if (msg.value.trim() !== message.trim()) unset.push(["Nachricht", "didn't take the text"]);
+    if (msg) {
+      put(msg, message);
+      if (msg.value.trim() !== message.trim()) unset.push(["Nachricht", "didn't take the text"]);
+    }
 
     // Not the stand-ins a dropdown of the site's own making keeps for screen readers (aria-hidden).
     const controls = [...root.querySelectorAll(CONTROLS)].filter((el) => el !== msg && !el.disabled && !el.readOnly &&
@@ -427,6 +442,15 @@
         if (!why && !shows) why = `shows “${valueOf(el)}” instead`;
         if (why) unset.push([labels.get(el), why]); else filled.push(labels.get(el));
       }
+    }
+
+    // A form in steps (HOWOGE's: three notes to tick, each with Weiter): on to the one with the send button.
+    const sendShown = () => [...root.querySelectorAll("button, input[type=submit]")].some((b) => shown(b) && SUBMIT.test(textOf(b) || b.value));
+    for (let i = 0; i < 6 && !sendShown(); i++) {
+      const next = [...root.querySelectorAll("button, [role=button]")].find((b) => shown(b) && /^(weiter|next)$/i.test(textOf(b)));
+      if (!next) break;
+      next.click();
+      await sleep(500);
     }
 
     // Asked for, but neither the site nor apply.toml filled it in.
@@ -556,7 +580,7 @@
       const complaints = [...document.querySelectorAll("[role=alert], [aria-invalid=true]")]
         .some((el) => shown(el) && (el.matches("[aria-invalid=true]") || textOf(el)));
       // Gone without a word for a few seconds, not just between the form and a security check coming up.
-      goneSince = !messageBox() && !complaints ? goneSince ?? Date.now() : null;
+      goneSince = !formUp() && !complaints ? goneSince ?? Date.now() : null;
       const sent = confirmed || (goneSince !== null && Date.now() - goneSince >= 3000);
       if (!sent && Date.now() - start < (complaints ? 3000 : 20000)) return;
       clearInterval(timer);
@@ -573,12 +597,18 @@
       }
     }, 500);
   }
-  const isSend = (b) => SUBMIT.test(textOf(b) || b.value || "") && !!b.closest("form, [role=dialog], dialog")?.querySelector("textarea");
+  // The form is still there: its message box, or (without one) its fields.
+  const formUp = () => !!messageBox() ||
+    [...(bareForm() || document.createElement("form")).querySelectorAll("input[type=email], input[required]")].some(shown);
+  const isSend = (b) => SUBMIT.test(textOf(b) || b.value || "") &&
+    (!!b.closest("form, [role=dialog], dialog")?.querySelector("textarea") || (!!bareForm() && b.closest("form") === bareForm()));
   document.addEventListener("click", (e) => {
     const b = e.target.closest?.("button, input[type=submit]");
     if (b && isSend(b)) watch("you", b);
   }, true);
-  document.addEventListener("submit", (e) => { if (e.target.querySelector?.("textarea")) watch("you", e.submitter); }, true);
+  document.addEventListener("submit", (e) => {
+    if (e.target.querySelector?.("textarea") || (bareForm() && e.target === bareForm())) watch("you", e.submitter);
+  }, true);
 
   // ---- ImmoScout24's messages (homefind's messenger.py): read through the API its own messenger page uses, as
   // the page itself would (its fetch: same site, your login), and handed to homefind. Only when homefind says it's
@@ -656,7 +686,7 @@
     const how = job?.how && (!adId() || job.site !== SITE.source || job.ad === adId()) && job.how;
     if (!how) return;
     history.replaceState(history.state, "", location.href.replace(/#homefind=.*$/, ""));
-    const there = () => messageBox() || opener() || formPage();
+    const there = () => messageBox() || bareForm() || opener() || formPage();
     for (let i = 0; i < 40 && !there(); i++) await sleep(250);  // the page may still be drawing it
     if (!there() && botCheck()) {  // `how` stays for the ad, which comes once you've passed it
       const note = `${SITE.name} wants to know you're not a robot: pass its check in Firefox, and the form gets filled in then.`;
