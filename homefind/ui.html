@@ -924,7 +924,8 @@ function todos(l) {
   }
   if (l.stage === "invited") {
     const invite = l.replies.find((r) => r.kind === "viewing");
-    out.push({ what: "pick", at: invite?.at || l.stage_at, done: false, link: invite?.link, on: invite?.on });
+    out.push({ what: "pick", at: invite?.at || l.stage_at, done: false, link: invite?.action || invite?.link,
+               site: invite?.action ? formSite(invite.action) : null, on: invite?.on });
   }
   return out;
 }
@@ -969,7 +970,8 @@ function todoButtons(l, t) {
   const open = (label, title) => t.link
     ? `<a class="btn small on" href="${esc(t.link)}" target="_blank" rel="noopener" data-act="link" title="${esc(title)}">${label} ↗</a>` : "";
   if (t.what === "pick") {
-    return `<span class="what">Pick a time for the viewing</span>${open("Open invitation", `The invitation ${where}`.trim())}` +
+    return `<span class="what">Pick a time for the viewing${t.site ? ` (${esc(t.site)})` : ""}</span>` +
+           (t.site ? open("Pick a time", t.link) : open("Open invitation", `The invitation ${where}`.trim())) +
            `<button class="btn small" data-act="booked" title="You've got a time: Viewing booked">Booked</button>`;
   }
   const what = t.what === "form" ? `Fill in their form (${t.site})` : "They asked you for something";

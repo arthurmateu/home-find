@@ -170,7 +170,10 @@ start (saved halfway through an edit, say) tries again every half minute.
     Gewobag's and berlinovo's on wohnungshelden, everreal's for Adler and Core,
     immomio's for Gesobau), with a button to the form; something else a person
     asked you for, with a button to their message; or a viewing to pick a time
-    for, once invited (**Booked** sets Viewing booked). A form's to-do goes by
+    for, once invited (**Booked** sets Viewing booked). everreal's buttons sign
+    you in with a one-time link that their next mail cancels ("invalid token"),
+    so homefind's buttons go straight to the form or the viewing times instead
+    (signed out, everreal asks you to sign in there). A form's to-do goes by
     itself when their mail says it came through ("Formularbestätigung") or the
     application moves on, or with **✓ Done** (Undo for a moment after).
   - **Viewings**: booked ones.

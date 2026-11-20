@@ -58,7 +58,7 @@ STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_do
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
-RULES = 4              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+RULES = 5              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads
 EARLY = timedelta(minutes=10)     # a mail this long before you applied can still be about it (clocks differ)
@@ -148,9 +148,31 @@ FORM = re.compile(r"https?://[^\s\"'<>\])]*(/property/application/form/|everreal
                   r"immomio\.(com|de)/(?!(de/)?(kontakt|datenschutz|impressum|agb|privacy))\w)[^\s\"'<>\])]*", re.I)
 
 
+# everreal's buttons (Adler, Core, BEB+, ...) go through its click counter (ct.everreal.co/CL0/...) to a one-time sign-in
+# (magic-link?token=...), which the next mail of theirs undoes: they send one per flat, seconds apart, and reminders,
+# so all but the newest say "invalid token". Where it would take you (redirect_uri) is the page itself, on the
+# landlord's own everreal site: the form, or the viewing's times; it opens without the token.
+EVERREAL = re.compile(r"https?://([\w-]+\.everreal\.co)/accounts/auth/magic-link\?[^\s\"'<>]*?\bredirect_uri=([^&\s\"'<>]+)", re.I)
+
+
+def everreal_link(text: str | None) -> str | None:
+    found = EVERREAL.search(text or "")
+    path = found and unquote(found[2])
+    if not path or not path.startswith("/") or path.startswith("//"):
+        return None
+    return f"https://{found[1].lower()}{path}"
+
+
 def form_link(text: str | None) -> str | None:
+    if link := everreal_link(text):
+        return link
     found = FORM.search(text or "")
     return found and found.group(0).rstrip(".,;:")
+
+
+def action_of(k: str, text: str | None) -> str | None:
+    """Where to do what a mail asks: the form one asks you to fill in, the times an invitation lets you pick from."""
+    return form_link(text) if k == "asks" else everreal_link(text) if k == "viewing" else None
 
 
 def confirms(r: dict) -> bool:
@@ -747,7 +769,7 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
     reply = {"id": mail.id, "key": f.keys[0], "at": stamp(mail.at), "read_at": stamp(), "sender": mail.sender,
              "subject": mail.subject, "kind": k, "text": mail.own[:TEXT_CHARS], "link": link,
              "thread": mail.thread, "why": why, "stage_before": stage and before, "stage_set": stage,
-             "automatic": int(automatic), "action": form_link(mail.hay) if k == "asks" else None}
+             "automatic": int(automatic), "action": action_of(k, mail.hay)}
     new = not dry_run and store.add_reply(reply)
     if (new or dry_run) and mail.thread:
         threads.setdefault(mail.thread, f.keys[0])
@@ -771,15 +793,15 @@ def for_flat(replies: dict[str, list[dict]], keys: list[str], read_on_is24: str 
              ticked: set[str] = frozenset()) -> list[dict]:
     """A flat's replies (on any of its ads), newest first, as its card shows them. A mail saying there's a message
     on ImmoScout24 (unread) goes once its messages have been read there (`read_on_is24`: when, see messenger.py).
-    For the Applied tab's to-dos: `action`, the form one asks you to fill in (one read before that was kept has
-    it in its text, if anywhere); `confirms`, it says that form came through; `ticked`, you ticked its to-do off."""
+    For the Applied tab's to-dos: `action`, the form one asks you to fill in, or the times an invitation lets you
+    pick from (action_of; one read before that was kept has it in its text, if anywhere); `confirms`, it says that form came through; `ticked`, you ticked its to-do off."""
     mine = [r for k in keys for r in replies.get(k, []) if not r["dismissed"]]
     if read_on_is24 and any(r["id"].startswith("is24:") for r in mine):
         mine = [r for r in mine if not (r["kind"] == "unread" and r["at"] <= read_on_is24)]
     mine.sort(key=lambda r: r["at"], reverse=True)
     return [{**{k: r[k] for k in ("id", "at", "read_at", "sender", "subject", "kind", "automatic", "text", "link", "why")},
              "on": "is24" if r["id"].startswith("is24:") else "mail",
-             "action": r["kind"] == "asks" and (r.get("action") or form_link(r["text"])) or None,
+             "action": r.get("action") or action_of(r["kind"], r["text"]),
              "confirms": confirms(r), "ticked": r["id"] in ticked} for r in mine]
 
 
