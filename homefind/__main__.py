@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import config
 from .app import Loop, check_offline, recheck, run_once, seconds_until_due
-from . import broadband, casa, geo, keep, nearby, replies, transit, update, web
+from . import broadband, casa, geo, keep, nearby, phone, replies, transit, update, web
 from .apply import Applier
 from .net import Fetcher
 from .notify import Notifier, headline, print_reject
@@ -45,6 +45,9 @@ def main(argv=None) -> int:
     ap.add_argument("--casa", action="store_true", help="upload the family page now and print its private link")
     ap.add_argument("--casa-new-link", action="store_true",
                     help="replace the family page's private link (the old one stops working), and upload it")
+    ap.add_argument("--phone", action="store_true", help="print the private link to the web UI on your phone")
+    ap.add_argument("--phone-new-link", action="store_true",
+                    help="replace that link: the old one, and every browser that opened it, stop working")
     ap.add_argument("--replies", action="store_true",
                     help="read your mailbox now for replies to your applications and print the new ones (with "
                          "--dry-run: every one since your first application, keeping nothing; -v: every mail looked at)")
@@ -76,6 +79,14 @@ def main(argv=None) -> int:
         return 0
     if args.casa or args.casa_new_link:
         return publish_casa(cfg, store, args.casa_new_link)
+    if args.phone or args.phone_new_link:
+        if not phone.enabled(cfg):
+            print("the phone page is off: set host and url under [phone] in config.toml (and run.web_port)")
+            return 1
+        if args.phone_new_link:
+            phone.new_link(store)
+        print(phone.link(cfg, store))
+        return 0
     if args.replies:
         return check_replies(cfg, store, notifier, args.dry_run, args.verbose)
 

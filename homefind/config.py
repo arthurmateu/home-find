@@ -116,6 +116,12 @@ DEFAULTS: dict = {
         "every_minutes": 15,  # how often it's rebuilt and uploaded while homefind runs
         "max_photos": 6,      # per flat
     },
+    # Your own UI on your phone (see phone.py); off until host and url are set.
+    "phone": {
+        "host": "",           # ssh host the tunnel goes to (the server nginx runs on)
+        "url": "",            # where nginx serves it
+        "port": 8766,         # on both ends of the tunnel, on 127.0.0.1
+    },
 }
 
 

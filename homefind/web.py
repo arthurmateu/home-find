@@ -1,7 +1,7 @@
 """Local web UI at http://localhost:<web_port>: browse listings, flip through
 photos, apply (apply.py), mark the ones you applied to or hide them. A flat on
 several sites gets one card (see flats). Runs inside --loop (or --serve) on
-127.0.0.1 only.
+127.0.0.1 only; with [phone] set up, on a second port too, for your phone (phone.py).
 """
 
 from __future__ import annotations
@@ -18,11 +18,12 @@ import time
 import webbrowser
 from collections import defaultdict
 from datetime import datetime, timedelta
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
-from . import app, apply, area, geo, keep, messenger, net, replies, update
+from . import app, apply, area, geo, keep, messenger, net, phone, replies, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -36,6 +37,9 @@ CSP = ("default-src 'self'; img-src * data:; style-src 'unsafe-inline'; script-s
 STATUSES = (None, "applied", "hidden")
 STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it", "withdrawn")  # how far an application got
 PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items()}
+# Only for the Firefox helper, on this PC: never answered for the phone (your profile from apply.toml above all).
+HELPER_ONLY = {"/homefind.user.js", "/api/apply-profile", "/api/is24-sync", "/api/apply-hello",
+               "/api/apply-report", "/api/is24-messages"}
 FIRST_CHOICE = "immoscout"  # a flat on several sites: its card shows and opens this site's ad, while it's online
 
 
@@ -209,6 +213,7 @@ class Handler(BaseHTTPRequestHandler):
     casa = None                   # casa.Publisher: told when something the family page shows changes
     keeper = None                 # keep.Keeper: told when you may have applied to a flat
     updater: update.Updater | None = None
+    phone = False                 # PhoneHandler: the phone's requests, through the tunnel
 
     def log_message(self, fmt, *args):
         log.debug("web: " + fmt, *args)
@@ -222,6 +227,9 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
         return host in ("localhost", "127.0.0.1", "::1")
 
+    def _allowed(self, path: str) -> bool:
+        return self._local()
+
     def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8", headers=None):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -232,16 +240,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _refuse(self):
+        self._send(403, b"forbidden")
+
     def _read(self, listings: bool = True) -> dict:
         """The payload, or (listings=False) just the status for the header."""
         with self._store() as store:
-            return (payload(self.cfg, store, self.loop, self.applier, self.updater) if listings
-                    else app.status(self.cfg, store, self.loop))
+            if not listings:
+                return app.status(self.cfg, store, self.loop)
+            data = payload(self.cfg, store, self.loop, self.applier, self.updater)
+        data["phone"] = self.phone
+        return data
 
     def do_GET(self):
-        if not self._local():
-            return self._send(403, b"forbidden")
         path = urlsplit(self.path).path
+        if not self._allowed(path):
+            return self._refuse()
         if path == "/":
             data = json.dumps(self._read(), ensure_ascii=False).replace("</", "<\\/")
             page = PAGE.read_text(encoding="utf-8").replace("__DATA__", data)
@@ -301,9 +315,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # JSON only: a cross-site form can't send that without a CORS preflight, which we never answer.
-        if not self._local() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
-            return self._send(403, b"forbidden")
         path = urlsplit(self.path).path
+        if not self._allowed(path) or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self._refuse()
         if path == "/api/check":
             if not self.loop:
                 return self._send(409, b"not checking for ads: homefind runs with --serve")
@@ -446,8 +460,70 @@ class Handler(BaseHTTPRequestHandler):
                 self._changed()  # it may have just been sent
                 return self._send(204 if found else 404)
             else:
+                if self.phone and not self._open_on_pc(store, body["key"], body.get("how") or "fill"):
+                    return self._send(404)
                 self.applier.opened(body["key"], send=body.get("how") == "send")
         self._send(204)
+
+    def _open_on_pc(self, store: Store, key: str, how: str) -> bool:
+        """✉ Apply on the phone: the ad opens in Firefox on this PC, for the helper (there's none on a phone)."""
+        ad = next((r.listing for f in flats(self.cfg, store) for r in f if r.listing.key == key), None)
+        if not ad:
+            return False
+        log.info("apply %s: from the phone, opening it in Firefox here", key)
+        apply.open_in_firefox(f"{ad.url}#homefind={how}&key={quote(key, safe='')}", self.cfg["apply"].get("firefox") or "")
+        return True
+
+
+class PhoneHandler(Handler):
+    """The same UI for your phone (phone.py), on its own port: only for requests addressed to [phone] url's
+    host name, from a browser that opened the private link; never what's in HELPER_ONLY."""
+    phone = True
+
+    def _allowed(self, path: str) -> bool:
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
+        if host != phone.host_name(self.cfg) or path in HELPER_ONLY:
+            return False
+        origin = self.headers.get("Origin")
+        if origin and origin != f"https://{host}":  # a fetch from some other page
+            return False
+        given = SimpleCookie(self.headers.get("Cookie") or "").get(phone.COOKIE)
+        with self._store() as store:
+            return phone.is_token(store, given and given.value)
+
+    def _refuse(self):
+        self._send(404, b"not found")  # says nothing of what's here
+
+    def do_GET(self):
+        # The private link (/<token>): leaves the cookie, and goes on to the page.
+        token = urlsplit(self.path).path[1:]
+        with self._store() as store:
+            if "/" not in token and phone.is_token(store, token):
+                host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
+                if host == phone.host_name(self.cfg):
+                    return self._send(303, headers={"Location": "/", "Set-Cookie": phone.cookie(store),
+                                                    "Referrer-Policy": "no-referrer"})
+        super().do_GET()
+
+
+class Server(ThreadingHTTPServer):
+    """The UI's server, and the phone's (its listener and its tunnel) with it: they stop together."""
+    daemon_threads = True
+    also: list = []
+
+    def shutdown(self):
+        for other in self.also:
+            if isinstance(other, ThreadingHTTPServer):
+                other.shutdown()
+        super().shutdown()
+
+    def server_close(self):
+        for other in self.also:
+            if isinstance(other, phone.Tunnel):
+                other.stop()
+            elif isinstance(other, ThreadingHTTPServer):
+                other.server_close()
+        super().server_close()
 
 
 def url(cfg: dict) -> str:
@@ -461,9 +537,18 @@ def serve(cfg: dict, loop: app.Loop | None = None, applier: apply.Applier | None
         return None
     Handler.cfg, Handler.loop, Handler.applier, Handler.casa, Handler.updater = cfg, loop, applier, casa, updater
     Handler.keeper = keeper
-    server = ThreadingHTTPServer(("127.0.0.1", int(cfg["run"]["web_port"])), Handler)
-    server.daemon_threads = True
+    server = Server(("127.0.0.1", int(cfg["run"]["web_port"])), Handler)
+    server.also = []
     threading.Thread(target=server.serve_forever, name="web", daemon=True).start()
+    if phone.enabled(cfg):
+        try:
+            mobile = Server(("127.0.0.1", int(cfg["phone"]["port"])), PhoneHandler)
+        except OSError as e:
+            log.warning("phone: not started (port %s: %s)", cfg["phone"]["port"], e.strerror)
+            return server
+        threading.Thread(target=mobile.serve_forever, name="web-phone", daemon=True).start()
+        server.also = [mobile, phone.start(cfg)]
+        log.info("phone: %s (--phone prints the private link)", cfg["phone"]["url"])
     return server
 
 

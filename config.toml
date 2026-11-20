@@ -127,6 +127,13 @@ host = "alt"                            # ssh host, as in ~/.ssh/config
 remote_dir = "/var/www/casa.admou.se"   # folder nginx serves
 url = "https://casa.admou.se"
 
+[phone]
+# Your own web UI on your phone, at a private link (see the README, "On your phone"). homefind keeps an
+# ssh tunnel open to this server for it while it runs; phone-setup.sh gets the server ready, once.
+host = "alt"                     # ssh host, as in ~/.ssh/config
+url = "https://find.admou.se"
+port = 8766                      # 127.0.0.1:8766 on both ends of the tunnel
+
 # every_minutes = how often --loop checks each source (kept hourly to stay well
 # clear of rate limits, except ImmoScout). A source that gets blocked pauses itself
 # (2x, 4x, ... its interval, max 6 h).

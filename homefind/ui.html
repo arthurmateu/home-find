@@ -622,6 +622,7 @@ function renderFilters() {
 
 // ---- mini-map: OpenStreetMap in Stadia Maps' light or dark style (to match the page), centred on the flat.
 // Stadia needs no API key for pages on localhost, which it checks by the Referer: hence referrerpolicy.
+// On the phone (not localhost) it would want one: there, OpenStreetMap's own tiles, which want the Referer too.
 const darkMode = matchMedia("(prefers-color-scheme: dark)");
 const TILE = 256, MAP_W = 640, MAP_H = 128;  // tiles enough for a card up to MAP_W wide
 function worldPx(lat, lon, z) {  // Web Mercator, as the tiles use
@@ -637,7 +638,9 @@ function miniMap(l) {
   let tiles = "";
   for (let tx = Math.floor((px - MAP_W / 2) / TILE); tx <= Math.floor((px + MAP_W / 2) / TILE); tx++) {
     for (let ty = Math.floor((py - MAP_H / 2) / TILE); ty <= Math.floor((py + MAP_H / 2) / TILE); ty++) {
-      tiles += `<img class="tile" alt="" loading="lazy" referrerpolicy="origin" src="https://tiles.stadiamaps.com/tiles/${style}/${z}/${tx}/${ty}${hd}.png"` +
+      const src = data.phone ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
+                             : `https://tiles.stadiamaps.com/tiles/${style}/${z}/${tx}/${ty}${hd}.png`;
+      tiles += `<img class="tile" alt="" loading="lazy" referrerpolicy="origin" src="${src}"` +
                ` style="left:calc(50% + ${Math.round(tx * TILE - px)}px);top:calc(50% + ${Math.round(ty * TILE - py)}px)">`;
     }
   }
@@ -647,7 +650,8 @@ function miniMap(l) {
   return `<div class="minimap">${tiles}${mark}` +
     `<a class="open" href="https://www.google.com/maps/search/?api=1&amp;query=${g.lat},${g.lon}" target="_blank" rel="noopener" ` +
     `aria-label="Open the location in Google Maps"></a>` +
-    `<a class="credit" href="https://stadiamaps.com/attribution/" target="_blank" rel="noopener">© Stadia Maps © OpenMapTiles © OpenStreetMap</a></div>`;
+    (data.phone ? `<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>`
+      : `<a class="credit" href="https://stadiamaps.com/attribution/" target="_blank" rel="noopener">© Stadia Maps © OpenMapTiles © OpenStreetMap</a></div>`);
 }
 // The neighbourhood, leading the meta line; its map is only built the first time it's wanted (see fillMap),
 // so tiles load on demand.
@@ -744,6 +748,7 @@ const CANCEL = `<button class="btn" data-act="cancel-apply" title="Stop followin
 function applyButton(l) {
   if (!canApply(l) || l.status === "applied") return "";
   if (BUSY[l.applying?.step]) return `<button class="btn" disabled>${BUSY[l.applying.step]}</button>${CANCEL}`;
+  if (data.phone) return phoneApplyButton(l);
   const how = applyHow(), site = sourceName(l.source);
   const tip = how && data.apply.problem ? `Can't apply: ${data.apply.problem}`
     : { send: `Opens the ad in a new tab, fills in ${site}'s contact form there and sends it`,
@@ -751,6 +756,15 @@ function applyButton(l) {
         "": `Opens the ad in a new tab (Autofill is off: ✉ Fill in is in its corner there)` }[how];
   return `<a class="btn" data-act="fill" data-how="${how}" href="${esc(l.url)}${how && `#homefind=${how}&key=${encodeURIComponent(l.key)}`}" target="_blank" ` +
          `rel="noopener" title="${esc(tip)}">${how === "send" ? "✉ Apply + send" : "✉ Apply"}</a>${waitsForYou(l) ? CANCEL : ""}`;
+}
+// On the phone (there's no helper there), ✉ Apply opens the ad in Firefox on the PC, for its helper.
+function phoneApplyButton(l) {
+  const how = applyHow() || "fill", site = sourceName(l.source);
+  const tip = data.apply.problem ? `Can't apply: ${data.apply.problem}`
+    : how === "send" ? `Opens the ad in Firefox on your PC, fills in ${site}'s contact form there and sends it`
+    : `Opens the ad in Firefox on your PC and fills in ${site}'s contact form there, for you to send from the PC`;
+  return `<button class="btn" data-act="fill" data-how="${how}" title="${esc(tip)}">` +
+         `${how === "send" ? "✉ Apply + send" : "✉ Fill in on PC"}</button>${waitsForYou(l) ? CANCEL : ""}`;
 }
 // Open ↗ goes to the card's ad (ImmoScout24's, while it's online there); on a flat that's on several sites,
 // ▾ beside it lists each one's ad. openSites: the card whose list is open (it stays open when the page redraws).
@@ -1340,7 +1354,8 @@ const HELPER_SAYS = {
 };
 function renderApply() {
   const a = data.apply;
-  $("helper").hidden = !a || a.helper === "current";
+  $("helper").hidden = !a || a.helper === "current" || data.phone;  // the helper is for Firefox on the PC
+  $("set-helper-get").hidden = data.phone;
   $("auto-on").hidden = !a?.switches.auto || !data.checks.loop;
   $("switches").hidden = $("set-helper-row").hidden = !a;
   $("set-apply-note").hidden = !!a && !a.problem;

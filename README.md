@@ -500,6 +500,34 @@ Zimmer and Warmmiete, and only explains what's particular to Berlin.
 - **The link:** `--casa` uploads now and prints it. Anyone who has it can see the
   page; `--casa-new-link` replaces it, and the old one stops working.
 
+## On your phone
+
+Your own web page, with everything it does, at a private link on the family page's
+server (`[phone]` in `config.toml`: `https://find.admou.se`). It's the live page,
+not a copy, so it works while your PC is on and `--loop` (or `--serve`) runs; when
+it isn't, the address says so.
+
+- **How it gets there:** homefind listens for the phone on a second port (8766, on
+  127.0.0.1 like the first) and keeps an ssh tunnel open from the server back to it,
+  started again when it drops. The server's nginx passes `find.admou.se` into the
+  tunnel. Nothing else on the server changes, and nothing listens on your network.
+- **Who gets in:** opening the private link leaves a cookie in the phone's browser,
+  for 400 days; without it every address there answers 404. What only the Firefox
+  helper on the PC asks for is never answered there (`HELPER_ONLY` in
+  `homefind/web.py`): above all your details from `apply.toml`.
+- **✉ Apply** on the phone opens the ad in Firefox on the PC, where the helper fills
+  in the form (and sends it, with Autofill + send on); the card follows along as it
+  does on the PC. Without Autofill + send it waits there for you to send it.
+- **Setting up the server**, once:
+
+  ```
+  scp phone-setup.sh alt: && ssh -t alt 'sudo bash phone-setup.sh'
+  ```
+
+- **The link:** `--phone` prints it; open it once in the phone's browser, which
+  remembers it from then on. `--phone-new-link` replaces it: the old link, and every
+  browser that opened it, stop working.
+
 ## Commands
 
 ```
@@ -517,6 +545,8 @@ python3 -m homefind --no-push        # store + print, no notifications
 python3 -m homefind --replies        # read your mailbox for replies now (--dry-run -v: all of them, kept nowhere)
 python3 -m homefind --casa           # upload the family page now and print its private link
 python3 -m homefind --casa-new-link  # replace that link (the old one stops working) and upload
+python3 -m homefind --phone          # print the private link to the web page on your phone
+python3 -m homefind --phone-new-link # replace that link (the old one, and browsers that opened it, stop working)
 ```
 
 State (listings, verdicts, applied/hidden, replies) lives in `data/homefind.db`; delete
