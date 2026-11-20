@@ -785,7 +785,8 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
         if notifier and cfg["replies"].get("push", True) and not first and fresh and k in PUSHED:
             row = rows[0]
             notifier.push(f"{PUSHED[k]} · {headline(row.listing, row.verdict)}", f"{mail.sender}\n{mail.subject}",
-                          reply["link"] or row.listing.url)
+                          reply["link"] or row.listing.url, key=row.listing.key,
+                          label="Open mail" if reply["link"] else "Open ad")
     said(f"{k} about {f.keys[0]}: {'; '.join(why)}")
     return [{**reply, "flat": f, "new": new}]
 

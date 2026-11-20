@@ -1995,9 +1995,25 @@ $("lb").addEventListener("touchend", (e) => {
 const isPage = (id) => id === SETTINGS || TABS.some((t) => t[0] === id);  // not a tab that's gone since (Rejected, Sufficient)
 const fromHash = location.hash.slice(1).replace(/^saved$/, "applied");  // bookmarks from before the rename
 if (isPage(fromHash)) state.tab = fromHash;
+// #flat=<key>: a push about a flat (notify.py, on the phone): its tab, searched down to it by its ad's address.
+function showFlat(hash) {
+  let key;
+  try { key = decodeURIComponent(hash.match(/^flat=(.+)/)?.[1] ?? ""); } catch { return false; }
+  const l = byKey.get(key) || data.listings.find((f) => adsOf(f).some((a) => a.key === key));
+  const tab = l && TABS.find((t) => t[2](l));
+  if (!tab) return false;
+  Object.assign(state, { tab: tab[0], shown: PAGE, menu: null, q: adsOf(l).find((a) => a.key === key)?.url || l.url });
+  $("q").value = state.q;
+  history.replaceState(null, "", `#${tab[0]}`);
+  return true;
+}
 // ⚙ Settings and Full auto in the header are links to #settings (the tabs change the address without this firing).
 addEventListener("hashchange", () => {
   const id = location.hash.slice(1);
+  if (showFlat(id)) {
+    render();
+    return scrollTo(0, 0);
+  }
   if (!isPage(id) || id === state.tab) return;
   Object.assign(state, { tab: id, shown: PAGE, menu: null });
   render();
@@ -2013,6 +2029,7 @@ if (resume) {  // it reloaded itself into an update: as you left it
 }
 index();
 update = data.update;
+if (!resume) showFlat(fromHash);
 render();
 if (resume) {
   restoreView(resume.view);

@@ -243,11 +243,13 @@ class Applier:
             if by_homefind:
                 store.meta_set("apply_sent", f"{date.today().isoformat()} {self._sent_today(store) + 1}")
                 self.notifier.push(f"✓ Applied · {headline(listing)}", f"homefind sent your message: {listing.title}",
-                                   listing.url)
+                                   listing.url, key=listing.key)
         elif s["step"] == "ready" and s["send"] and s["auto"]:
-            self.notifier.push("Couldn't apply by itself", f"{headline(listing)}: {s['note']}", listing.url, warn=True)
+            self.notifier.push("Couldn't apply by itself", f"{headline(listing)}: {s['note']}", listing.url, warn=True,
+                               key=listing.key)
         elif s["step"] == "failed" and s["auto"]:
-            self.notifier.push("Couldn't apply", f"{headline(listing)}: {s['note']}", listing.url, warn=True)
+            self.notifier.push("Couldn't apply", f"{headline(listing)}: {s['note']}", listing.url, warn=True,
+                               key=listing.key)
         return True
 
     def _sent_today(self, store: Store) -> int:

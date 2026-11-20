@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import html
 import logging
+from urllib.parse import quote
 
+from . import phone
 from .models import Listing
 from .rules import Verdict
 
@@ -51,6 +53,7 @@ class Notifier:
         self.ntfy_topic = str(n["ntfy_topic"]).strip()
         self.tg_token = str(n["telegram_bot_token"]).strip()
         self.tg_chat = str(n["telegram_chat_id"]).strip()
+        self.phone = phone.home(cfg)  # a push about a flat opens it there (phone.py), when that's set up
 
     @property
     def configured(self) -> bool:
@@ -66,19 +69,25 @@ class Notifier:
         if tier:
             title = f"{TIER_NAMES.get(tier, tier)} · {title}"
         return self.push(title, "\n".join(body), listing.url,
-                         image=listing.image_url, warn=bool(verdict.flags))
+                         image=listing.image_url, warn=bool(verdict.flags), key=listing.key)
 
     def page_changed(self, name: str, url: str, added: list[str]) -> bool:
         body = "\n".join(f"+ {line[:160]}" for line in added[:8])
         return self.push(f"New on {name}", body, url)
 
-    def push(self, title: str, body: str, url: str, image: str | None = None, warn: bool = False) -> bool:
+    def push(self, title: str, body: str, url: str, image: str | None = None, warn: bool = False,
+             key: str | None = None, label: str = "Open ad") -> bool:
+        """`key`: the flat it's about. With the phone page set up, tapping the push opens the flat there, and
+        a button (`label`) opens `url`; otherwise tapping it opens `url`."""
         if not self.enabled or not self.configured:
             return False
         sent = False
         if self.ntfy_topic:
             payload = {"topic": self.ntfy_topic, "title": title, "message": body, "click": url,
                        "tags": ["warning" if warn else "house"], "priority": 3 if warn else 4}
+            if self.phone and key:  # the topic isn't secret: the page's address is fine in it, the private link never
+                payload["click"] = f"{self.phone}/#flat={quote(key, safe='')}"
+                payload["actions"] = [{"action": "view", "label": label, "url": url}]
             if image and image.startswith("https://") and "%" not in image:
                 payload["attach"] = image
             try:

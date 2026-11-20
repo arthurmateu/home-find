@@ -527,6 +527,9 @@ the live page, not a copy, so it works while your PC is on and `--loop` (or
 - **✉ Apply** on the phone opens the ad in Firefox on the PC, where the helper fills
   in the form (and sends it, with Autofill + send on); the card follows along as it
   does on the PC. Without Autofill + send it waits there for you to send it.
+- **Pushes:** tapping one about a flat opens it on the phone page (the first name in
+  `hosts`), and its button opens the ad (or the landlord's mail). The push never has
+  the private link in it.
 - **The link:** `--phone` prints it; open it once in the phone's browser, which
   remembers it from then on. `--phone-new-link` replaces it: the old link, and every
   browser that opened it, stop working.
