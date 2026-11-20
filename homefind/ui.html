@@ -197,6 +197,13 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .tgroup > h2 { display: flex; align-items: baseline; gap: 6px; font-size: 15px; margin: 4px 0 8px; }
 .tgroup > h2 .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
 .tgroup > h2 button { appearance: none; border: 0; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+/* The Applied tab's groups as a switch: all of them, or just one (prefs "trackGroup"). */
+.tswitch { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 2px 0 14px; }
+.tswitch button { appearance: none; flex: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit;
+                  font-size: 14px; border-radius: 99px; padding: 6px 12px; cursor: pointer; }
+.tswitch button .n { color: var(--muted); margin-left: 4px; }
+.tswitch button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.tswitch button.todo:not([aria-pressed="true"]) .n { color: var(--warn); font-weight: 700; }
 .tgroup.todo > h2 { color: var(--warn); }
 .trows { display: grid; gap: 6px; }
 .titem { background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
@@ -218,12 +225,16 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .trow .todo-acts .what { flex-basis: 100%; text-align: right; font-size: 12px; color: var(--warn); font-weight: 600; }
 .texp { padding: 0 10px 10px; }
 .texp .card { max-width: 640px; }
-@media (max-width: 700px) {
-  .trow { grid-template-columns: 56px minmax(0, 1fr); }
-  .trow .thumb { width: 56px; height: 42px; }
-  .trow .state, .trow .todo-acts { grid-column: 2; }
-  .trow .todo-acts { justify-content: flex-start; }
-  .trow .todo-acts .what { text-align: left; }
+@media (max-width: 700px) {  /* a phone: rows a third as tall, the headline whole (where the flat is comes last in it) */
+  .trow { grid-template-columns: 48px minmax(0, 1fr); gap: 2px 10px; padding: 8px; align-items: start; }
+  .trow .thumb { width: 48px; height: 48px; }
+  .trow .t1 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 15px; }
+  .trow .t2 { font-size: 12px; }
+  .trow .state { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; }
+  .trow .todo-acts { grid-column: 2; justify-content: flex-start; align-items: center; margin-top: 4px; }
+  .trow .todo-acts .what { flex-basis: 100%; text-align: left; font-size: 12px; }
+  .trow .todo-acts .btn.small { padding: 6px 12px; }
+  .texp { padding: 0 4px 8px; }
 }
 .stage { border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; border-radius: 8px; padding: 5px 6px; cursor: pointer; }
 .stage:hover { border-color: var(--muted); }
@@ -1026,15 +1037,24 @@ const BY_GROUP = {
   waiting: (a, b) => (b.applied_at ?? b.first_seen).localeCompare(a.applied_at ?? a.first_seen),
   closed: (a, b) => b.track.at.localeCompare(a.track.at),
 };
+// Groups shut on the Applied tab (their heading opens them again): Closed to begin with.
+const shutGroups = () => new Set(prefs.get("trackShut", null) ?? (prefs.get("closedOpen", false) ? [] : ["closed"]));
+const trackGroup = () => { const g = prefs.get("trackGroup", "all"); return g === "all" || TRACK_GROUPS.some((t) => t[0] === g) ? g : "all"; };
 function tracker(list) {
   for (const l of list) l.track = track(l);
-  const closedOpen = prefs.get("closedOpen", false);
-  return TRACK_GROUPS.map(([id, name, hint]) => {
+  const shutNow = shutGroups(), only = trackGroup();
+  const count = (id) => list.filter((l) => l.track.group === id).length;
+  const pick = (id, name, n, cls = "") => `<button class="${cls}" data-act="tgroup" data-group="${id}" aria-pressed="${only === id}">` +
+                                          `${name}<span class="n">${n}</span></button>`;
+  const switcher = `<div class="tswitch" role="group" aria-label="Show">${pick("all", "All", list.length)}` +
+                   TRACK_GROUPS.map(([id, name]) => count(id) ? pick(id, name, count(id), id) : "").join("") + `</div>`;
+  return switcher + TRACK_GROUPS.map(([id, name, hint]) => {
+    if (only !== "all" && only !== id) return "";
     const rows = list.filter((l) => l.track.group === id).sort(BY_GROUP[id]);
-    if (!rows.length) return "";
-    const shut = id === "closed" && !closedOpen && !state.q.trim();
-    const title = id === "closed"
-      ? `<button data-act="closed" aria-expanded="${!shut}">${shut ? "▸" : "▾"} ${name}</button>` : name;
+    if (!rows.length) return only === id ? `<p class="empty">Nothing here.</p>` : "";
+    const shut = only === "all" && shutNow.has(id) && !state.q.trim();  // one group picked: it's open
+    const title = only === "all"
+      ? `<button data-act="tshut" data-group="${id}" aria-expanded="${!shut}">${shut ? "▸" : "▾"} ${name}</button>` : name;
     return `<section class="tgroup ${id}"><h2>${title}<span class="n">${rows.length}</span>` +
            `${hint && id !== "todo" ? `<span class="hint">· ${esc(hint)}</span>` : ""}</h2>` +
            `${shut ? "" : `<div class="trows">${rows.map(trow).join("")}</div>`}</section>`;
@@ -1902,9 +1922,17 @@ $("grid").addEventListener("change", (e) => {
 $("grid").addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
-  if (el.dataset.act === "closed") {  // the Applied tab's Closed group, opened or shut
-    prefs.set("closedOpen", !prefs.get("closedOpen", false));
+  if (el.dataset.act === "tshut") {  // a group on the Applied tab, opened or shut
+    const shut = shutGroups(), id = el.dataset.group;
+    shut.has(id) ? shut.delete(id) : shut.add(id);
+    prefs.set("trackShut", [...shut]);
     return refresh();
+  }
+  if (el.dataset.act === "tgroup") {  // the Applied tab's switch: every group, or one
+    prefs.set("trackGroup", el.dataset.group);
+    refresh();
+    if ($("grid").getBoundingClientRect().top < 0) $("grid").scrollIntoView({ block: "start" });  // back up to the switch
+    return;
   }
   const cardEl = el.closest("[data-key]");  // a card, or a row on the Applied tab
   const l = cardEl && byKey.get(cardEl.dataset.key);
