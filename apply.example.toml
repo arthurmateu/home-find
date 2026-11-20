@@ -1,4 +1,4 @@
-# What homefind puts in the contact form on ImmoScout24 and Immowelt (✉ Apply and
+# What homefind puts in the ads' contact forms (✉ Apply and
 # auto-apply in the web UI). Copy this file to apply.toml and fill it in: apply.toml
 # is in .gitignore, so your details stay on this machine. Read when a form is filled
 # in, so changes here need no restart.
@@ -51,3 +51,7 @@ Besichtigungstermin für diese Wohnung vereinbaren."""
 # "E-Mail" = "max@example.com"
 "Ich möchte per E-Mail von" = false  # ... Immobilienpartnern für ähnliche Immobilien kontaktiert werden
 "Ich möchte passende Inserate und Neuigkeiten von" = false  # ... immowelt per E-Mail erhalten
+# The municipal landlords' forms (Wohnungshelden's, for STADT UND LAND and others). E-Mail is
+# needed there: they don't know you. "Kinder" covers their "Davon Kinder".
+"Anzahl der einziehenden Personen" = 1
+# "Ab wann können Sie die Wohnung anmieten?" = "01.01.2027"

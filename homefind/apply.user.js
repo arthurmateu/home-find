@@ -2,9 +2,20 @@
 // @name         homefind: ImmoScout24 contact form
 // @namespace    homefind
 // @version      __VERSION__
-// @description  Fills in ImmoScout24's and Immowelt's contact forms with your details from homefind's apply.toml, tells homefind once one is sent, and hands it what landlords wrote you in ImmoScout24's messenger.
+// @description  Fills in the ads' contact forms (ImmoScout24, Immowelt, Kleinanzeigen, WG-Gesucht, the municipal landlords) with your details from homefind's apply.toml, tells homefind once one is sent, and hands it what landlords wrote you in ImmoScout24's messenger.
 // @match        https://www.immobilienscout24.de/*
 // @match        https://www.immowelt.de/*
+// @match        https://www.kleinanzeigen.de/*
+// @match        https://www.wg-gesucht.de/*
+// @match        https://www.gewobag.de/*
+// @match        https://www.degewo.de/*
+// @match        https://www.howoge.de/*
+// @match        https://stadtundland.de/*
+// @match        https://www.gesobau.de/*
+// @match        https://www.wbm.de/*
+// @match        https://www.berlinovo.de/*
+// @match        https://app.wohnungshelden.de/*
+// @match        https://tenant.immomio.com/*
 // @connect      localhost
 // @grant        GM_xmlhttpRequest
 // @grant        window.close
@@ -17,27 +28,69 @@
 
 // homefind's Firefox helper (homefind serves it at /homefind.user.js, for Tampermonkey; apply.py
 // has the whole story). Its @name stays as it was: Tampermonkey tells scripts apart by it.
-// On an ImmoScout24 or Immowelt ad it fills in the contact form with what's in apply.toml when
+// On an ad (on the sites in SITES) it fills in the contact form with what's in apply.toml when
 // homefind opened the ad for that (#homefind=fill from ✉ Apply, =auto or =send from auto-apply;
-// send also presses the form's send button), or when you press "✉ Fill in" in the corner. Whenever
-// a form is sent on an ad, it tells homefind, which moves the ad to Applied. apply.toml names the
-// fields the way ImmoScout24's German form does; SAME finds them on its English pages (filled in
-// as they are) and on Immowelt too.
+// send also presses the form's send button; &key= says which of homefind's flats it is), or when
+// you press "✉ Fill in" in the corner. Where the form is on a page of its own (WG-Gesucht's message
+// page, a landlord's Wohnungshelden or Immomio form) it goes there in the same tab and carries on.
+// Whenever a form is sent on an ad, it tells homefind, which moves the ad to Applied. apply.toml names
+// the fields the way ImmoScout24's German form does; SAME finds them on its English pages (filled in
+// as they are) and on the other sites too.
 // On any ImmoScout24 page, when homefind says it's due, it reads your conversations in ImmoScout24's messenger
 // (read-only: they stay unread there) and hands them to homefind, which has the replies on the cards (messenger.py).
 (() => {
   "use strict";
   const HOMEFIND = "http://localhost:__PORT__";
   const VERSION = "__VERSION__";
-  // The site it's on (see @match): homefind's name for it, the ad in an ad page's address, and whether
-  // you have to be logged in (on ImmoScout24 your Plus profile only goes along then; on Immowelt the
-  // e-mail can come from apply.toml).
+  // The site it's on (see @match): homefind's source for it (the municipal landlords' ads come from
+  // inberlinwohnen), the ad in an ad page's address (its path and query, as homefind's apply.FORMS
+  // finds it in the ad's link), whether you have to be logged in to write (on ImmoScout24 your Plus
+  // profile only goes along then; on Immowelt the e-mail can come from apply.toml), and `form`: a
+  // link to the ad's contact form on a page of its own. On the newer sites (`strict`) it only presses
+  // buttons that stay on the page: their links elsewhere are the site's menus. Wohnungshelden and
+  // Immomio host landlords' forms: those know the ad from the link homefind or the helper opened.
   const SITE = {
     "www.immobilienscout24.de": { source: "immoscout", name: "ImmoScout24", ad: /^\/(?:en\/)?expose\/(\d+)/, login: true },
     "www.immowelt.de": { source: "immowelt", name: "Immowelt", ad: /^\/expose\/([\w-]+)/, login: false },
+    "www.kleinanzeigen.de": { source: "kleinanzeigen", name: "Kleinanzeigen", ad: /^\/s-anzeige\/[^/]+\/(\d+)/, login: true, strict: true },
+    "www.wg-gesucht.de": { source: "wggesucht", name: "WG-Gesucht", ad: /^\/[^?]*\.(\d+)\.html/, login: true, strict: true,
+                           form: /\/nachricht-senden\// },
+    "www.gewobag.de": { source: "inberlinwohnen", name: "Gewobag", ad: /\/mietangebote\/([\w-]+)/, strict: true },
+    "www.degewo.de": { source: "inberlinwohnen", name: "degewo", ad: /^\/de\/properties\/([\w-]+)\.html/, strict: true },
+    "www.howoge.de": { source: "inberlinwohnen", name: "HOWOGE", ad: /(?:\/detail\/|\[obid\]=)([\d-]+)/, strict: true,
+                       form: /\/bewerbungsprozess\.html/ },
+    "stadtundland.de": { source: "inberlinwohnen", name: "STADT UND LAND", ad: /^\/wohnungssuche\/([^?]+)/, strict: true },  // 1001%2F5246%2F00268
+    "www.gesobau.de": { source: "inberlinwohnen", name: "GESOBAU", strict: true },
+    "www.wbm.de": { source: "inberlinwohnen", name: "WBM", ad: /\[immobilie\]=([\w/-]+)/, strict: true },
+    "www.berlinovo.de": { source: "inberlinwohnen", name: "berlinovo", ad: /^\/de\/wohnung-id\/([\w-]+)/, strict: true },
+    "app.wohnungshelden.de": { source: "", name: "Wohnungshelden", strict: true },
+    "tenant.immomio.com": { source: "", name: "Immomio", login: true, strict: true },
   }[location.hostname];
   if (!SITE) return;
-  const adId = () => location.pathname.match(SITE.ad)?.[1];
+  const address = () => { try { return decodeURIComponent(location.pathname + location.search); } catch { return location.pathname + location.search; } };
+  const adId = () => SITE.ad && address().match(SITE.ad)?.[1];
+  // The landlords' forms elsewhere (Wohnungshelden's, Immomio's), linked from their ads.
+  const ELSEWHERE = /^https:\/\/(app\.wohnungshelden\.de\/public|tenant\.immomio\.com\/(?:[\w-]+\/)?apply)/;
+
+  // What homefind opened this tab for, from the address it opened (#homefind=fill&key=…) and kept for
+  // the tab's site (sessionStorage) as it goes on to the form: how (fill, auto or send, until it's
+  // started), homefind's flat (key) and the ad (site, ad) it started from.
+  const asked = new URLSearchParams(location.hash.match(/homefind=(?:fill|auto|send)\b.*$/)?.[0] ?? "");
+  let job = null;
+  try { job = JSON.parse(sessionStorage.getItem("homefind:job") || "null"); } catch {}
+  if (asked.get("homefind")) {
+    job = { how: asked.get("homefind"), key: asked.get("key") || undefined,
+            site: asked.get("site") || SITE.source, ad: asked.get("ad") || adId() || "" };
+  }
+  const keepJob = () => { try { sessionStorage.setItem("homefind:job", JSON.stringify(job)); } catch {} };
+  if (job) keepJob();
+  // The ad this page is for: {site, ad, key}, the key only when homefind's job is for this very ad (a site
+  // can move to another ad without loading). On a form page of its own, the ad the job came from.
+  const ref = () => {
+    const ad = adId();
+    if (ad) return { site: SITE.source, ad, key: job && job.site === SITE.source && job.ad === ad ? job.key : undefined };
+    return job && (job.ad || job.key) ? { site: job.site, ad: job.ad || "", key: job.key } : null;
+  };
   // A bot check in place of the ad (Immowelt's DataDome slider, ImmoScout24's own): the ad comes after it.
   const botCheck = () => !!document.querySelector('iframe[src*="captcha"], script[src*="captcha"], img[src*="captcha"], [id*="captcha" i]');
   // ImmoScout24's security check, which can take the form's place once you press send: characters from a
@@ -51,24 +104,25 @@
   const textOf = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/\s+/g, " ").trim();
   const CONTROLS = "input, select, textarea, [role=switch], [role=checkbox], [role=combobox], button[aria-haspopup=listbox]";
   // The form's send button ("Abschicken in 5 s" while ImmoScout24 makes you wait), and its name.
-  const SUBMIT = /^(abschicken|absenden|senden|nachricht senden|(kontakt)?anfrage senden|kontaktieren|send|send (message|request|enquiry|inquiry)|submit)( in \d+ s)?$/i;
+  const SUBMIT = /^(abschicken|absenden|senden|nachricht senden|(kontakt)?anfrage (senden|versenden|absenden)|bewerbung (senden|versenden|absenden)|kontaktieren|send|send (message|request|enquiry|inquiry|application)|submit)( in \d+ s)?$/i;
   const sendName = (b) => (textOf(b) || b?.value || "Abschicken").replace(/ in \d+ s$/i, "");
   // What the sites say once a message is sent (in German, then in English).
   const sentTexts = () => textOf(document.body).match(new RegExp(
-    "(nachricht|anfrage|kontaktfrage)[^.]{0,60}(gesendet|versendet|verschickt|übermittelt)|erfolgreich (gesendet|versendet|verschickt|übermittelt)|" +
+    "(nachricht|anfrage|kontaktfrage|bewerbung)[^.]{0,60}(gesendet|versendet|verschickt|übermittelt|eingegangen)|erfolgreich (gesendet|versendet|verschickt|übermittelt)|" +
+    "vielen dank für (ihre|deine) (anfrage|bewerbung|nachricht|interesse)|" +
     "\\b(message|request|enquiry|inquiry)\\b[^.]{0,60}\\b(sent|delivered|submitted)\\b|\\b(successfully (sent|delivered|submitted)|(sent|delivered|submitted) successfully)\\b",
     "gi")) || [];
   // Words that mean the same on these forms, labels and options alike: ImmoScout24's German ones (as
   // apply.toml has them), Immowelt's and ImmoScout24's English ones, as the sites' own texts have them.
   const SAME = [
     ["Anrede", "Salutation"], ["Herr", "Mr."], ["Frau", "Ms."], ["Divers", "Neutral", "Diverse"],
-    ["Vorname", "First name"], ["Nachname", "Last name"], ["E-Mail", "Email"], ["Telefonnummer", "Telefon", "Phone number"],
-    ["Straße", "Street"], ["Hausnummer", "House number"], ["Postleitzahl", "PLZ", "Postal code"], ["Ort", "City"],
+    ["Vorname", "First name"], ["Nachname", "Last name"], ["E-Mail", "E-Mail-Adresse", "Email"], ["Telefonnummer", "Telefon", "Phone number"],
+    ["Straße", "Street"], ["Hausnummer", "Nr.", "House number"], ["Postleitzahl", "PLZ", "Postal code"], ["Ort", "City"],
     ["Einzugstermin", "Gewünschtes Einzugsdatum", "Move-in date"],
     ["ab sofort", "So bald wie möglich", "From now on"], ["flexibel", "Ich bin flexibel", "Flexible"],
     ["Haushaltsgröße", "Haushaltstyp", "Household size"], ["Einpersonenhaushalt", "Single-person household"],
     ["Zwei Erwachsene", "Two adults"], ["Familie", "Family"], ["Wohngemeinschaft", "Shared flat"],
-    ["Erwachsene", "Adults"], ["Kinder", "Children"], ["Haustiere", "Pets"],
+    ["Erwachsene", "Adults"], ["Kinder", "Davon Kinder", "Children"], ["Haustiere", "Pets"],
     ["Beschäftigungsart", "Beschäftigungsstatus", "Employment type"],
     ["Angestellte:r", "Angestellte(r)", "Employee"], ["Arbeiter:in", "Arbeite(r)", "Worker"],
     ["Selbstständige:r", "Selbstständige(r)", "Self-employed"], ["Beamter:Beamtin", "Beamte(r)", "Civil servant"],
@@ -103,7 +157,8 @@
   }));
   // How the application is going, for the ad's card in homefind (it ignores ads it doesn't know).
   const report = (step, body) => {
-    if (adId()) call("POST", "/api/apply-report", { site: SITE.source, ad: adId(), step, ...body }).catch(() => {});
+    const r = ref();
+    if (r) call("POST", "/api/apply-report", { ...r, step, ...body }).catch(() => {});
   };
   const tell = (step, note, by) => report(step, { note, by });
 
@@ -147,7 +202,10 @@
   }
   document.addEventListener("visibilitychange", () => {
     if (!updating || document.visibilityState !== "visible") return;
-    if (resume && adId()) sessionStorage.setItem(`homefind:${adId()}`, resume);
+    if (resume && ref()) {
+      job = { ...(job || { site: SITE.source, ad: adId() || "" }), how: resume };
+      keepJob();
+    }
     location.reload();
   });
   function say(text, kind = "") {
@@ -165,7 +223,8 @@
   const labelOf = (el) => {
     const ids = el.getAttribute("aria-labelledby");
     const own = el.labels?.length ? textOf(el.labels[0])
-      : ids ? ids.split(/\s+/).map((id) => document.getElementById(id)).filter((n) => n && !el.contains(n)).map(textOf).join(" ")
+      : ids ? [...new Set(ids.split(/\s+/).map((id) => document.getElementById(id)).filter((n) => n && !el.contains(n))
+                           .map((n) => textOf(n).replace(/\s*\*$/, "")))].join(" ")  // (Wohnungshelden names it twice)
       : el.getAttribute("aria-label");
     if (own) return own;
     for (let p = el.parentElement, i = 0; p && i < 5; p = p.parentElement, i++) {
@@ -179,19 +238,37 @@
   // The ad's button for writing to the landlord (`skip`: ones pressed already). On Immowelt the
   // message box can be one more press away, behind "Nachricht hinzufügen" (ADD).
   const ADD = /^(nachricht hinzufügen|add (a )?message)$/i;
-  const buttonsBut = (skip) => [...document.querySelectorAll("button, a, [role=button]")].filter((b) => shown(b) && !skip.has(b));
+  const leaves = (b) => {  // a link to another page
+    const href = b.matches("a[href]") && b.getAttribute("href");
+    return !!href && !/^(#|javascript:)/i.test(href) && new URL(b.href).pathname !== location.pathname;
+  };
+  const buttonsBut = (skip) => [...document.querySelectorAll("button, a, [role=button]")]
+    .filter((b) => shown(b) && !skip.has(b) && !(SITE.strict && leaves(b)));
   const opener = (skip = new Set()) => {
     const buttons = buttonsBut(skip);
     return buttons.find((b) => ADD.test(textOf(b))) ||
-           buttons.find((b) => /^(nachricht( schreiben| senden)?|anbieter:?(in)? kontaktieren|kontaktieren|kontakt aufnehmen|anfrage senden|e-mail senden)$/i.test(textOf(b))) ||
+           buttons.find((b) => /^(nachricht( schreiben| senden)?|anbieter:?(in)? kontaktieren|kontaktieren|kontakt aufnehmen|anfrage (senden|stellen)|e-mail senden|(jetzt )?bewerben|besichtigung anfragen)$/i.test(textOf(b))) ||
            buttons.find((b) => /^(((send|write)( a)? )?message|contact( the)?( provider| landlord| agent| owner)?|send (an )?(e-?mail|request|enquiry|inquiry))$/i.test(textOf(b))) ||
            buttons.find((b) => /nachricht|kontaktieren|message|contact/i.test(textOf(b)) &&
                                !/hilfe|melden|teilen|help|report|share|contact us|^messages$/i.test(textOf(b)));
   };
-  const messageBox = () => {
-    const boxes = [...document.querySelectorAll("textarea")].filter((t) => shown(t) && !t.disabled);
-    return boxes.find((t) => /nachricht|message/i.test(labelOf(t) + " " + t.name + " " + t.id)) ||
+  const messageBox = () => {  // (not WG-Gesucht's notes on an ad, for yourself)
+    const boxes = [...document.querySelectorAll("textarea")].filter((t) => shown(t) && !t.disabled &&
+                                                                      !/note|notiz/i.test(t.id + " " + t.name + " " + t.className));
+    return boxes.find((t) => /nachricht|message|anmerkung|mitteilung/i.test(labelOf(t) + " " + t.name + " " + t.id)) ||
            boxes.find((t) => t.closest("form"));
+  };
+  // The ad's contact form on a page of its own: its link (SITE.form, or a landlord's form on Wohnungshelden
+  // or Immomio, linked or in a frame), which the helper follows in this tab (see goTo).
+  // Never this very page (logged out, WG-Gesucht's message page can link to itself).
+  const formPage = () => [...document.querySelectorAll("a[href], iframe[src]")].map((el) => el.href || el.src || "")
+    .find((h) => /^https:/.test(h) && new URL(h).pathname !== location.pathname &&
+                 (ELSEWHERE.test(h) || (SITE.form?.test(h) && new URL(h).origin === location.origin)));
+  // Goes there, telling the page there what to do (the same as here) and which ad it's for.
+  const goTo = (href, how) => {
+    const r = ref() || {};
+    const tell = new URLSearchParams({ homefind: how, ...(r.key ? { key: r.key } : {}), site: r.site || SITE.source, ad: r.ad || "" });
+    location.assign(href.replace(/#.*$/, "") + "#" + tell);
   };
   // How React (and the like) take a value: through the element's own setter, then an input event.
   const put = (el, value) => {
@@ -240,11 +317,16 @@
 
   // Fills in the form (opening it first if need be) and returns what it did, with the send button.
   // With `auto`, an ad the site says you've contacted before is left alone.
-  async function fill({ message, fields }, auto) {
+  async function fill({ message, fields }, auto, how) {
     const already = textOf(document.body).match(/(bereits|schon) (kontaktiert|angefragt|eine nachricht)[^.]{0,40}|du hast [^.]{0,40}(kontaktiert|angefragt|eine nachricht gesendet)|nachricht (gesendet|verschickt) am [\d.]+/i)?.[0] ||
                     textOf(document.body).match(/already (contacted|enquired|inquired|messaged)[^.]{0,40}|(you've|you have) (contacted|messaged)[^.]{0,40}|message sent on [\d./]+/i)?.[0];
     if (already && auto) return { already };
     let msg = messageBox();
+    const elsewhere = !msg && formPage();
+    if (elsewhere) {
+      goTo(elsewhere, how);
+      return { moved: new URL(elsewhere).hostname };
+    }
     const pressed = new Set();
     for (let round = 0; !msg && round < 3; round++) {
       const button = opener(pressed);
@@ -253,7 +335,10 @@
       button.click();
       for (let i = 0; i < 40 && !(msg = messageBox()) && !buttonsBut(pressed).some((b) => ADD.test(textOf(b))); i++) await sleep(250);
     }
-    if (!msg) return { error: pressed.size ? "the contact form didn't open" : "found no button to contact the landlord" };
+    if (!msg) {
+      const why = pressed.size ? "the contact form didn't open" : "found no button to contact the landlord";
+      return { error: SITE.login ? `${why} (are you logged in to ${SITE.name}?)` : why };
+    }
     if (pressed.size) await sleep(500);  // let it finish appearing (and fill in what the site knows of you)
     const root = msg.closest("form") || msg.closest("[role=dialog], dialog") || document.body;
     const filled = [], unset = [];
@@ -337,6 +422,7 @@
 
     // Asked for, but neither the site nor apply.toml filled it in.
     const required = (el) => el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(labelOf(el)) ||
+      el.getAttribute("data-input-required") === "true" ||  // Kleinanzeigen's
       (radio(el) && (groupOf(el)?.getAttribute("aria-required") === "true" || /\*\s*$/.test(groupLabel(el))));
     const empty = (el) => radio(el) ? !optionsOf(el).some((o) => o.checked) : valueOf(el) === "" || valueOf(el) === false;
     // A dropdown of the site's own making shows its placeholder when nothing's picked (Wohnungshelden's
@@ -390,7 +476,11 @@
     tell("filling", "Filling in the form in Firefox…");
     try {
       const profile = await call("GET", `/api/apply-profile?version=${VERSION}`);
-      const r = await fill(profile, how !== "fill");
+      const r = await fill(profile, how !== "fill", how);
+      if (r.moved) {
+        say(`Going to the contact form (${r.moved})…`);
+        return tell("filling", `Going to the contact form on ${r.moved}…`);
+      }
       report("form", { url: location.href, form: { ...r, submit: !!r.submit } });
       if (r.already) {
         const note = `Not applied: ${SITE.name} says you've been in touch already (“${r.already}”).`;
@@ -436,7 +526,7 @@
   // unless you had to pass a security check there.
   let watching = false;
   function watch(by, button) {
-    if (watching || !adId()) return;
+    if (watching || !ref()) return;
     watching = true;
     const press = sendName(button);
     const before = new Set(sentTexts());
@@ -539,31 +629,33 @@
   }
   addEventListener("load", () => setTimeout(syncMessages, syncAsked ? 1500 : 6000));  // after the page (and any form) is up
 
-  // ---- on an ad: what homefind opened it for (read now, before the page's own scripts can change
-  // the address; kept for this tab until it's done), then the corner box once the page is up.
-  const asked = location.hash.match(/homefind=(fill|auto|send)/)?.[1];
-  if (asked && adId()) sessionStorage.setItem(`homefind:${adId()}`, asked);
+  // ---- on an ad (or the form it led to): what homefind opened it for (read at the top, before the
+  // page's own scripts can change the address; see job), then the corner box once the page is up.
   addEventListener("load", async () => {
     let shownFor = null;
     const update = () => {  // the page can move to another ad without loading (and away from ads)
-      if (adId() === shownFor) return;
-      shownFor = adId();
+      const r = ref(), now = r && `${r.site}:${r.ad}:${r.key || ""}`;
+      if (now === shownFor) return;
+      shownFor = now;
       panel().host.hidden = !shownFor;
       say("");
       if (shownFor) call("GET", `/api/apply-hello?version=${VERSION}`).then((r) => r?.outdated && offerUpdate(r.note)).catch(() => {});
     };
     update();
     setInterval(update, 1000);
-    const how = adId() && sessionStorage.getItem(`homefind:${adId()}`);
+    // Only for the ad it was asked for: on a page of its own ad, that one.
+    const how = job?.how && (!adId() || job.site !== SITE.source || job.ad === adId()) && job.how;
     if (!how) return;
-    history.replaceState(history.state, "", location.href.replace(/#homefind=\w+$/, ""));
-    for (let i = 0; i < 40 && !messageBox() && !opener(); i++) await sleep(250);  // the page may still be drawing it
-    if (!messageBox() && !opener() && botCheck()) {  // `how` stays for the ad, which comes once you've passed it
+    history.replaceState(history.state, "", location.href.replace(/#homefind=.*$/, ""));
+    const there = () => messageBox() || opener() || formPage();
+    for (let i = 0; i < 40 && !there(); i++) await sleep(250);  // the page may still be drawing it
+    if (!there() && botCheck()) {  // `how` stays for the ad, which comes once you've passed it
       const note = `${SITE.name} wants to know you're not a robot: pass its check in Firefox, and the form gets filled in then.`;
       say(note, "wait");
       return tell("ready", note);
     }
-    sessionStorage.removeItem(`homefind:${adId()}`);  // once: a reload doesn't send it again
+    job.how = null;  // once: a reload doesn't send it again
+    keepJob();
     run(how);
   });
 })();

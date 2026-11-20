@@ -5,7 +5,7 @@ Polls Berlin rental portals every few minutes for flats with **2+ rooms** in
 Wedding, and around them Mitte, Schöneberg, Kreuzberg, Tegel, ...) **under 982 € warm**, drops the junk
 (swaps, sublets, WG rooms, furnished short-term lets, WBS-only, scams) and
 pushes the rest to your phone, can fill in (or send) the contact form for
-you (ImmoScout24 and Immowelt), and reads the landlords' replies from your mailbox. Python 3.11+, standard library only (applying uses Tampermonkey in Firefox).
+you (on every site but Charlotte's), and reads the landlords' replies from your mailbox. Python 3.11+, standard library only (applying uses Tampermonkey in Firefox).
 
 ## Sources
 
@@ -162,7 +162,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   every card's description open (it's kept per browser). While Full auto is
   on, the header says so, linking there.
 - **Descriptions:** per card, or Expand descriptions in Settings for all.
-- **✉ Apply** on ImmoScout24 and Immowelt cards: see [Applying](#applying) below.
+- **✉ Apply** on the cards (not Charlotte's): see [Applying](#applying) below.
 - **How far it got:** a dropdown next to ✓ Applied, on the Applied tab and on
   ones hidden after applying: no answer yet, Replied, Viewing, Turned down or
   Got it. It goes for the flat on every site it's on.
@@ -288,15 +288,21 @@ start (saved halfway through an edit, say) tries again every half minute.
 
 ## Applying
 
-homefind can fill in the contact form on ImmoScout24 and Immowelt for you, in
-Firefox, with the message and details in `apply.toml`. A small Tampermonkey
-script, the **Firefox helper**, does the filling in on the site's own page,
-where you're logged in.
+homefind can fill in the contact form on the ad's site for you, in Firefox,
+with the message and details in `apply.toml`. A small Tampermonkey script, the
+**Firefox helper**, does the filling in on the site's own page, where you're
+logged in: ImmoScout24, Immowelt, Kleinanzeigen, WG-Gesucht, and the municipal
+landlords' own pages (Gewobag, degewo, HOWOGE, STADT UND LAND, GESOBAU, WBM,
+berlinovo). Where the form is on a page of its own (WG-Gesucht's message page,
+HOWOGE's request form, the landlords' forms on Wohnungshelden or Immomio), it
+goes there in the same tab and fills that in. The landlords' forms ask for
+things like the number of people moving in: add those lines to `apply.toml`
+(see `apply.example.toml`) and the helper fills them in from then on.
 
-Cards from the other sites have no ✉ Apply: apply to those on the site itself
-(and Mark applied).
+Charlotte's cards have no ✉ Apply (its offers share one page, so there's no
+telling which one a form is for): apply there, and Mark applied.
 
-- **✉ Apply** on an ImmoScout24 or Immowelt card opens the ad in a new tab,
+- **✉ Apply** on a card opens the ad in a new tab,
   fills in the form and stops at its send button: check it (change anything you
   like) and press it. The card says what it's up to, and moves to Applied once
   the site says it's sent; **Cancel** next to it stops following that (closing
@@ -307,7 +313,7 @@ Cards from the other sites have no ✉ Apply: apply to those on the site itself
   - **Autofill + send**: it presses the send button too (once ImmoScout24's
     "Send in … s" has run down) and closes the tab; the button says
     "✉ Apply + send". Not on an ad the site says you've been in touch about.
-- On any ImmoScout24 or Immowelt ad, **✉ Fill in** in the corner does the same.
+- On any ad on those sites, **✉ Fill in** in the corner does the same.
   And whenever you send the form on an ad (filled in by hand or not), the helper
   tells homefind, which moves it to Applied: no Mark applied needed.
 - homefind's links to ImmoScout24 ads (Open ↗, notifications) go to its English
@@ -351,7 +357,8 @@ Setting it up, once:
    carries on with the new one (filling in or sending, as it was asked to). Full
    auto's card and phone notification say so too. The version only goes up when
    `homefind/apply.user.js` itself changes.
-3. Be logged in to ImmoScout24 and Immowelt in Firefox.
+3. Be logged in to ImmoScout24, Immowelt, Kleinanzeigen and WG-Gesucht in
+   Firefox (Kleinanzeigen and WG-Gesucht only show their form then).
 
 Full auto opens ads with Windows' Firefox (`firefox` under `[apply]` names
 another). If a field doesn't get filled in, `data/apply-last.json` lists every

@@ -687,7 +687,7 @@ function appliedBadge(l) {
          `✓ ${what}${l.applied_at ? ` ${esc(day(l.applied_at))}` : ""}</span>`;
 }
 
-// ---- applying (apply.py): the Firefox helper fills in the ad's contact form on ImmoScout24 and Immowelt.
+// ---- applying (apply.py): the Firefox helper fills in the ad's contact form (on the sites in apply.FORMS).
 // l.applying is where that's at: a step, and a note to show on the card.
 const canApply = (l) => !!data.apply && data.apply.forms.includes(l.source) && !l.gone;
 const BUSY = { opening: "Opening…", filling: "Filling in…", sending: "Sending…" };
@@ -700,7 +700,8 @@ function applyNote(l) {
   return `<p class="applying${waitsForYou(l) ? " wait" : a.step === "failed" ? " bad" : ""}">${esc(a.note)}</p>`;
 }
 // ✉ Apply opens the ad in a new tab, where the helper fills in the form (#homefind=fill), and sends it too with
-// Autofill + send on (#homefind=send). With both off, it only opens the ad.
+// Autofill + send on (#homefind=send). With both off, it only opens the ad. &key= tells the helper which flat
+// it is, also on a landlord's form somewhere else.
 const applyHow = () => data.apply.switches.send ? "send" : data.apply.switches.fill ? "fill" : "";
 // Cancel, while an application is under way or waiting for you: homefind stops following it (a tab closed
 // in the meantime would otherwise leave the card on "Filling in…" for minutes).
@@ -714,7 +715,7 @@ function applyButton(l) {
     : { send: `Opens the ad in a new tab, fills in ${site}'s contact form there and sends it`,
         fill: `Opens the ad in a new tab and fills in ${site}'s contact form there, for you to check and send`,
         "": `Opens the ad in a new tab (Autofill is off: ✉ Fill in is in its corner there)` }[how];
-  return `<a class="btn" data-act="fill" data-how="${how}" href="${esc(l.url)}${how && `#homefind=${how}`}" target="_blank" ` +
+  return `<a class="btn" data-act="fill" data-how="${how}" href="${esc(l.url)}${how && `#homefind=${how}&key=${encodeURIComponent(l.key)}`}" target="_blank" ` +
          `rel="noopener" title="${esc(tip)}">${how === "send" ? "✉ Apply + send" : "✉ Apply"}</a>${waitsForYou(l) ? CANCEL : ""}`;
 }
 // Open ↗ goes to the card's ad (ImmoScout24's, while it's online there); on a flat that's on several sites,
@@ -1146,9 +1147,9 @@ const SWITCH_TIPS = {
   send: () => "✉ Apply fills in the form and sends it too (unless it asks for something apply.toml doesn't say).",
 };
 const HELPER_SAYS = {
-  current: "Installed and up to date: it fills in ImmoScout24's and Immowelt's contact forms, and tells homefind once you've sent one.",
+  current: "Installed and up to date: it fills in the ads' contact forms (ImmoScout24, Immowelt, Kleinanzeigen, WG-Gesucht, the municipal landlords), and tells homefind once you've sent one.",
   outdated: "There's a newer version: update it so the forms keep getting filled in right.",
-  null: "Not heard from yet. It's the Tampermonkey script that fills in ImmoScout24's and Immowelt's contact forms: " +
+  null: "Not heard from yet. It's the Tampermonkey script that fills in the ads' contact forms: " +
         "click Install, then Install again in Tampermonkey.",
 };
 function renderApply() {
@@ -1160,7 +1161,7 @@ function renderApply() {
   $("set-apply-note").textContent = !a ? "This homefind can't apply: restart it to get applying." : a.problem ? `Can't apply: ${a.problem}` : "";
   if (!a) return;
   $("helper").textContent = a.helper === "outdated" ? "Update Firefox helper" : "Install Firefox helper";
-  $("helper").title = "The Tampermonkey script that fills in ImmoScout24's and Immowelt's contact forms, and tells homefind once you've " +
+  $("helper").title = "The Tampermonkey script that fills in the ads' contact forms, and tells homefind once you've " +
                       "sent it. Click, then Install (Tampermonkey shows the script first).";
   $("set-helper").textContent = HELPER_SAYS[a.helper ?? null];
   $("set-helper-get").textContent = a.helper === "current" ? "Reinstall" : a.helper === "outdated" ? "Update" : "Install";
