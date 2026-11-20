@@ -57,7 +57,7 @@ STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_do
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5}  # a stage only moves up this
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
-RULES = 3              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+RULES = 4              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads
 EARLY = timedelta(minutes=10)     # a mail this long before you applied can still be about it (clocks differ)
@@ -136,6 +136,11 @@ SAYS = {
         r"\b(send|upload|provide|submit)\s+(\S+\s+){0,3}documents|fill (in|out)|questionnaire|\bplease register|"
         r"\bregister (now|here|for|on|at|with)\b", re.I),
 }
+# ... except where it thanks you for what you've done already (Gewobag's and degewo's "Formularbestätigung":
+# "wir danken Ihnen für das Ausfüllen des Formulars"): that sentence asks for nothing.
+DONE = re.compile(r"formularbestätigung|(für das|fürs|nach dem) ausfüllen|formular\w*\s+(\S+\s+){0,3}(ausgefüllt|"
+                  r"abgeschickt|übermittelt|erhalten|eingegangen)|(ausgefüllt|abgeschickt|übermittelt) haben|"
+                  r"thanks? (you )?for (completing|filling|submitting)", re.I)
 WHEN = rf"(?<!vom )(?<!from )(?<!seit )(?:{DAY})"  # not "Ihre Anfrage vom 12.11."
 SEE = r"besichtigung\w*|besichtigen|\bzeigen?\b|ansehen|anschauen|anzusehen|anzuschauen|vorbeikommen|viewing"
 BOOKED = re.compile(
@@ -405,7 +410,8 @@ def kind(mail: Mail) -> tuple[str, bool]:
         return "viewing", automatic
     if mail.portal and RELAY.search(mail.own) and not RELAY_SAYS.search(mail.own):
         return "unread", automatic
-    if SAYS["asks"].search(f"{mail.subject}\n{mail.own}"):
+    sentences = re.split(r"(?<=[!?])\s+|\n+|(?<=[^\d\s.]{2}\.)\s+", f"{mail.subject}\n{text}")
+    if any(SAYS["asks"].search(s) and not DONE.search(s) for s in sentences):
         return "asks", automatic
     return ("auto" if automatic else "reply"), automatic
 
