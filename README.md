@@ -386,7 +386,9 @@ to use in `apply.toml`.
 
 ## Replies
 
-With `--loop`, homefind reads your mailbox every 5 minutes (`every_minutes`) for
+With `--loop`, homefind reads your mailbox as mail comes in (it keeps a connection
+open for the mailbox to say so, IMAP IDLE, as mail apps do; `idle = false` under
+`[replies]` turns that off), and every 5 minutes (`every_minutes`) anyway, for
 answers to the flats you've applied to: a landlord's mail, or the portal telling
 you of a message (ImmoScout24, Kleinanzeigen, ...). It only reads: nothing gets
 marked read, moved or deleted. The first time, it goes back to your first

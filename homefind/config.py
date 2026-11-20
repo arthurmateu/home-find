@@ -103,7 +103,8 @@ DEFAULTS: dict = {
         "via": "",            # an ssh host (~/.ssh/config) to go through when the mail port is blocked here
         "user": "",           # the address
         "password": "",       # Gmail: an app password (myaccount.google.com/apppasswords)
-        "every_minutes": 5,   # how often --loop looks for new mail
+        "idle": True,         # read new mail as it comes in (the mailbox says so: IMAP IDLE), not only every_minutes
+        "every_minutes": 5,   # how often --loop looks for new mail, whatever the mailbox says
         "days_back": 90,      # the first look goes back to your first application, at most this far
         "push": True,         # a new reply (not an automatic one) is pushed to your phone, with the flat
     },

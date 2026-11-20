@@ -1311,6 +1311,7 @@ function renderStatus() {
     (s.paused_until ? `paused until ${clock(s.paused_until)} (the site blocked us)` : s.last ? `checked ${ago(s.last)}` : "not checked yet") +
     `, ${every(s.every)}`).join("\n") +
     (mail ? `\nYour mailbox, for replies: ${mail.checked ? `read ${ago(mail.checked)}` : "not read yet"}` +
+            (mail.live && !mail.problem ? ", and as new mail comes in" : "") +
             (mail.problem ? ` (${mail.problem})` : "") +
             `\nImmoScout24's messages: ${mail.is24?.read ? `read ${ago(mail.is24.read)}` : "not read yet"} (by the Firefox helper)` +
             (mail.is24?.problem ? ` (${mail.is24.problem})` : "") : "");

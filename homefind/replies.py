@@ -1,8 +1,9 @@
 """Replies to your applications, read from your mailbox.
 
 Landlords answer by e-mail, or through the portal, which tells you so by e-mail. With --loop,
-homefind reads the mail that came in since it last looked, every `every_minutes`, over IMAP
-([replies] in config.local.toml: Gmail, with an app password). Read-only: nothing gets marked
+homefind reads the mail that came in since it last looked, over IMAP ([replies] in config.local.toml:
+Gmail, with an app password): as soon as the mailbox says one came in (IMAP IDLE: _Idle), and every
+`every_minutes` anyway. Read-only: nothing gets marked
 read, moved or deleted. The first look goes back to your first application (at most `days_back`
 days); then it carries on from the last mail it saw.
 
@@ -67,6 +68,7 @@ LANDLORD = timedelta(days=45)     # "the only flat of theirs you applied to late
 COPY = timedelta(hours=1)         # a portal's mail with your message in it this soon after you applied: its copy
 PUSH_HOURS = 2         # a reply already older than this when it's read (the PC was off) isn't pushed
 START_SECONDS = 20     # after homefind starts, before the first look
+SETTLE_SECONDS = 10    # once a mail's come in, before reading it: landlords' come in bunches (one per flat, seconds apart)
 BATCH = 100            # mails whose headers are fetched in one go
 MAX_SIZE = 15_000_000  # bigger mails (attachments) are read by their headers only
 TEXT_CHARS = 4000      # of a reply's own words, kept for its card
@@ -475,7 +477,8 @@ DIRECT_SECONDS = 15  # to reach the mailbox straight away, when there's a way ro
 
 def _ssh(via: str, host: str, port: int) -> list[str]:
     """ssh carrying one connection to host:port from `via`, over its stdin and stdout."""
-    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-W", f"{host}:{port}", via]
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=60",
+            "-W", f"{host}:{port}", via]
 
 
 class _Through(imaplib.IMAP4_SSL):
@@ -829,12 +832,89 @@ def status(store: Store, cfg: dict) -> dict | None:
             "is24": messenger.status(store)}
 
 
+class _Idle:
+    """A connection to the mailbox kept open for it to say when a mail comes in (IMAP IDLE, as mail apps do), so it's
+    read then, not up to `every_minutes` later. Read-only, as the rest: it only listens."""
+
+    def __init__(self, c: dict):
+        self.c, self.imap = c, None
+        self.count = self.before = 0  # the mails there: as last heard, and when it last read them
+
+    def close(self) -> None:
+        if self.imap:
+            try:
+                self.imap.shutdown()
+            except OSError:
+                pass
+        self.imap = None
+
+    def _heard(self, line: bytes) -> bool:
+        """What the mailbox said unasked: True once there's a mail that wasn't there when it was last read."""
+        if line[:5].upper() == b"* BYE":
+            raise imaplib.IMAP4.abort(line.decode("utf-8", "replace"))
+        m = re.match(rb"\* (\d+) (EXISTS|EXPUNGE)\b", line, re.I)
+        if m and m[2].upper() == b"EXPUNGE":  # one gone: the rest move down
+            self.count, self.before = self.count - 1, self.before - 1
+        elif m:
+            self.count = int(m[1])
+        return self.count > self.before
+
+    def wait(self, until: float) -> bool:
+        """True once a mail comes in (or came in while the mailbox was being read), False when `until` (a
+        time.monotonic()) comes first. Raises when the mailbox can't be watched: the caller closes it, and waits."""
+        imap = self.imap
+        if imap is None:
+            imap = self.imap = _connect(self.c)
+            if "IDLE" not in imap.capabilities:
+                raise imaplib.IMAP4.error("the mailbox can't say when mail comes in (no IDLE)")
+            typ, data = imap.select(_all_mail(imap), readonly=True)
+            if typ != "OK":
+                raise imaplib.IMAP4.error("couldn't open the mailbox to watch it")
+            self.count = int(data[0] or 0)
+            for name in ("EXISTS", "RECENT", "EXPUNGE"):
+                imap.response(name)  # heard: what's there now
+        else:  # it's been read since: what came in meanwhile, if anything
+            self.before = self.count
+            imap.noop()
+            for name in ("EXPUNGE", "EXISTS"):
+                for n in imap.response(name)[1]:
+                    if n is not None:
+                        self._heard(b"* %s %s" % (n, name.encode()))
+            if self.count > self.before:
+                return True
+        self.before = self.count
+        tag = imap._new_tag()
+        imap.send(tag + b" IDLE\r\n")
+        came = False
+        while not (line := imap._get_line()).startswith(b"+"):
+            if line.startswith(tag):
+                raise imaplib.IMAP4.error(f"IDLE: {line.decode('utf-8', 'replace')}")
+            came = self._heard(line) or came
+        while not came and (left := until - time.monotonic()) > 0:
+            imap.sock.settimeout(left)
+            try:
+                line = imap._get_line()
+            except TimeoutError:
+                imap.file = imap.sock.makefile("rb")  # one that timed out doesn't read again
+                break
+            came = self._heard(line)
+        imap.sock.settimeout(60)
+        imap.send(b"DONE\r\n")
+        while not (line := imap._get_line()).startswith(tag):
+            came = self._heard(line) or came
+        if line[len(tag):].split()[:1] != [b"OK"]:
+            raise imaplib.IMAP4.error(f"IDLE: {line.decode('utf-8', 'replace')}")
+        return came
+
+
 class Watcher:
-    """Reads the mailbox every `every_minutes` while --loop runs."""
+    """Reads the mailbox as mail comes in (_Idle), and every `every_minutes` anyway, while --loop runs."""
 
     def __init__(self, cfg: dict, notifier: Notifier | None = None, casa=None):
         self.cfg, self.notifier, self.casa = cfg, notifier, casa
         self.said: str | None = None  # the problem last logged, so it's logged once
+        self.idle = _Idle(cfg["replies"]) if cfg["replies"].get("idle", True) else None
+        self.idle_said: str | None = ""  # the same for watching it ("": not watched yet)
 
     def once(self) -> None:
         with Store(self.cfg["run"]["db_path"]) as store:
@@ -851,7 +931,8 @@ class Watcher:
             if self.said:
                 log.info("replies: reading the mailbox works again")
             self.said = None
-            store.meta_set("replies_status", json.dumps({"checked": time.time(), "problem": None}))
+            store.meta_set("replies_status", json.dumps({"checked": time.time(), "problem": None,
+                                                          "live": bool(self.idle and self.idle.imap)}))
             from . import messenger
             try:
                 messenger.open_if_waiting(self.cfg, store)  # a message on ImmoScout24: the helper reads it there
@@ -863,11 +944,33 @@ class Watcher:
             if self.casa:
                 self.casa.poke()
 
+    def wait(self) -> None:
+        """Until a mail comes in, or `every_minutes` pass; just the latter when the mailbox can't be watched."""
+        until = time.monotonic() + float(self.cfg["replies"]["every_minutes"]) * 60
+        if self.idle:
+            try:
+                came = self.idle.wait(until)
+            except Exception as e:  # noqa: BLE001 - it's read every `every_minutes` all the same
+                self.idle.close()
+                problem = _problem(e, self.cfg["replies"]["imap_host"])
+                if problem != self.idle_said:
+                    log.info("replies: can't watch the mailbox for new mail (%s); reading it every %s min", problem,
+                             self.cfg["replies"]["every_minutes"])
+                self.idle_said = problem
+            else:
+                if self.idle_said is not None:
+                    log.info("replies: watching the mailbox: new mail is read as it comes in")
+                    self.idle_said = None
+                if came:
+                    time.sleep(SETTLE_SECONDS)
+                    return
+        time.sleep(max(until - time.monotonic(), 0))
+
     def _run(self) -> None:
         time.sleep(START_SECONDS)
         while True:
             self.once()
-            time.sleep(float(self.cfg["replies"]["every_minutes"]) * 60)
+            self.wait()
 
 
 def start(cfg: dict, notifier: Notifier | None = None, casa=None) -> Watcher | None:
