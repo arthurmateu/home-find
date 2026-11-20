@@ -339,12 +339,8 @@
     const required = (el) => el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(labelOf(el)) ||
       (radio(el) && (groupOf(el)?.getAttribute("aria-required") === "true" || /\*\s*$/.test(groupLabel(el))));
     const empty = (el) => radio(el) ? !optionsOf(el).some((o) => o.checked) : valueOf(el) === "" || valueOf(el) === false;
-    const missing = [...new Set(controls.filter((el) => required(el) && !used.has(el) && shown(el) && empty(el))
-                                        .map((el) => labels.get(el)))];
-    // Dropdowns the site set by itself that apply.toml doesn't mention: its pick would go out unseen (as
-    // ImmoScout24's "Bewerbungsunterlagen: Nicht vorhanden" did), so they hold up sending too.
-    // A dropdown of the site's own making shows its placeholder when nothing's picked; React Aria's (Immowelt's)
-    // keeps a hidden native select next to it, empty then.
+    // A dropdown of the site's own making shows its placeholder when nothing's picked (Wohnungshelden's
+    // "Bitte wählen"); React Aria's (Immowelt's) keeps a hidden native select next to it, empty then.
     const dropdown = (el) => !radio(el) && (el.tagName === "SELECT" || !native(el) && !el.matches("[role=switch], [role=checkbox]"));
     const picked = (el) => {
       if (native(el)) return !empty(el);
@@ -353,6 +349,11 @@
       return !empty(el) && !/^(bitte\b|auswählen|wählen|please\b|select\b|choose\b|-+$|–$|—$)/i.test(textOf(el)) &&
              !el.querySelector("[data-placeholder]");
     };
+    const missing = [...new Set(controls.filter((el) => required(el) && !used.has(el) && shown(el) &&
+                                                      (dropdown(el) ? !picked(el) : empty(el)))
+                                        .map((el) => labels.get(el)))];
+    // Dropdowns the site set by itself that apply.toml doesn't mention: its pick would go out unseen (as
+    // ImmoScout24's "Bewerbungsunterlagen: Nicht vorhanden" did), so they hold up sending too.
     const preset = [...new Map(controls.filter((el) => dropdown(el) && !used.has(el) && shown(el) && picked(el))
                                        .map((el) => [labels.get(el), String(valueOf(el))])).entries()]
       .filter(([label]) => !missing.includes(label));
