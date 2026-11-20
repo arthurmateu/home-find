@@ -54,4 +54,11 @@ Besichtigungstermin für diese Wohnung vereinbaren."""
 # The municipal landlords' forms (Wohnungshelden's, for STADT UND LAND and others). E-Mail is
 # needed there: they don't know you. "Kinder" covers their "Davon Kinder".
 "Anzahl der einziehenden Personen" = 1
-# "Ab wann können Sie die Wohnung anmieten?" = "01.01.2027"
+"Ab wann können Sie die Wohnung anmieten?" = "ab sofort"  # a date field: the helper puts today's
+# Ja if max_warm_rent in config.toml is at most 35 % of your income above, so it's true of every flat.
+"Beträgt die monatliche Warmmiete höchstens 35 %" = "Ja"
+"Wie sind Sie auf uns aufmerksam geworden?" = "Inberlinwohnen.de"  # where homefind finds their flats
+# HOWOGE's request form: three notes to confirm you've read, each before Weiter.
+"Ja, ich habe die Hinweise zum WBS zur Kenntnis genommen" = true
+"Ja, ich habe den Hinweis zum Haushaltsnettoeinkommen zur Kenntnis genommen" = true
+"Ja, ich habe den Hinweis zur Bonitätsauskunft zur Kenntnis genommen" = true
