@@ -476,13 +476,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class PhoneHandler(Handler):
-    """The same UI for your phone (phone.py), on its own port: only for requests addressed to [phone] url's
-    host name, from a browser that opened the private link; never what's in HELPER_ONLY."""
+    """The same UI for your phone (phone.py), on its own port: only for requests addressed to one of [phone]
+    hosts, from a browser that opened the private link; never what's in HELPER_ONLY."""
     phone = True
 
-    def _allowed(self, path: str) -> bool:
+    def _host(self) -> str | None:
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
-        if host != phone.host_name(self.cfg) or path in HELPER_ONLY:
+        return host if host in phone.hosts(self.cfg) else None
+
+    def _allowed(self, path: str) -> bool:
+        host = self._host()
+        if not host or path in HELPER_ONLY:
             return False
         origin = self.headers.get("Origin")
         if origin and origin != f"https://{host}":  # a fetch from some other page
@@ -498,11 +502,9 @@ class PhoneHandler(Handler):
         # The private link (/<token>): leaves the cookie, and goes on to the page.
         token = urlsplit(self.path).path[1:]
         with self._store() as store:
-            if "/" not in token and phone.is_token(store, token):
-                host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
-                if host == phone.host_name(self.cfg):
-                    return self._send(303, headers={"Location": "/", "Set-Cookie": phone.cookie(store),
-                                                    "Referrer-Policy": "no-referrer"})
+            if "/" not in token and self._host() and phone.is_token(store, token):
+                return self._send(303, headers={"Location": "/", "Set-Cookie": phone.cookie(store),
+                                                "Referrer-Policy": "no-referrer"})
         super().do_GET()
 
 
@@ -547,8 +549,8 @@ def serve(cfg: dict, loop: app.Loop | None = None, applier: apply.Applier | None
             log.warning("phone: not started (port %s: %s)", cfg["phone"]["port"], e.strerror)
             return server
         threading.Thread(target=mobile.serve_forever, name="web-phone", daemon=True).start()
-        server.also = [mobile, phone.start(cfg)]
-        log.info("phone: %s (--phone prints the private link)", cfg["phone"]["url"])
+        server.also = [mobile, *filter(None, [phone.start(cfg)])]
+        log.info("phone: %s (--phone prints the private link)", phone.home(cfg))
     return server
 
 

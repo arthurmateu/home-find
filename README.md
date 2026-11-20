@@ -502,28 +502,31 @@ Zimmer and Warmmiete, and only explains what's particular to Berlin.
 
 ## On your phone
 
-Your own web page, with everything it does, at a private link on the family page's
-server (`[phone]` in `config.toml`: `https://find.admou.se`). It's the live page,
-not a copy, so it works while your PC is on and `--loop` (or `--serve`) runs; when
-it isn't, the address says so.
+Your own web page, with everything it does, at a private link on your phone. It's
+the live page, not a copy, so it works while your PC is on and `--loop` (or
+`--serve`) runs.
 
 - **How it gets there:** homefind listens for the phone on a second port (8766, on
-  127.0.0.1 like the first) and keeps an ssh tunnel open from the server back to it,
-  started again when it drops. The server's nginx passes `find.admou.se` into the
-  tunnel. Nothing else on the server changes, and nothing listens on your network.
+  127.0.0.1 like the first), for something that passes it the phone's requests over
+  HTTPS under one of the names in `[phone] hosts` (set in `config.local.toml`):
+  - **nginx on your server:** homefind keeps an ssh tunnel open from the server back
+    to that port (`tunnel = "alt"`), started again when it drops, and nginx passes
+    `find.admou.se` into it. Set up the server once:
+
+    ```
+    scp phone-setup.sh alt: && ssh -t alt 'sudo bash phone-setup.sh'
+    ```
+
+  - **Tailscale:** `hosts = ["<pc>.<tailnet>.ts.net"]`, no tunnel, and
+    `tailscale serve --bg 8766` on the PC; the phone needs Tailscale too.
 - **Who gets in:** opening the private link leaves a cookie in the phone's browser,
-  for 400 days; without it every address there answers 404. What only the Firefox
-  helper on the PC asks for is never answered there (`HELPER_ONLY` in
+  for 400 days; without it every address there answers 404, as does a request
+  addressed to a name not in `hosts` or sent from another site. What only the
+  Firefox helper on the PC asks for is never answered there (`HELPER_ONLY` in
   `homefind/web.py`): above all your details from `apply.toml`.
 - **✉ Apply** on the phone opens the ad in Firefox on the PC, where the helper fills
   in the form (and sends it, with Autofill + send on); the card follows along as it
   does on the PC. Without Autofill + send it waits there for you to send it.
-- **Setting up the server**, once:
-
-  ```
-  scp phone-setup.sh alt: && ssh -t alt 'sudo bash phone-setup.sh'
-  ```
-
 - **The link:** `--phone` prints it; open it once in the phone's browser, which
   remembers it from then on. `--phone-new-link` replaces it: the old link, and every
   browser that opened it, stop working.

@@ -1,10 +1,11 @@
-"""Your own web UI on your phone, at a private link on the family page's server (see the README, "On your
-phone"). homefind listens for it on a second port, on 127.0.0.1 like the first one, and keeps an ssh tunnel
-open from the server back to that port; the server's nginx passes https://<url> into the tunnel. The private
-link's first visit leaves a cookie in your phone's browser, and that port answers nothing without it.
+"""Your own web UI on your phone, at a private link (see the README, "On your phone"). homefind listens
+for it on a second port, on 127.0.0.1 like the first one, for whatever passes it the phone's requests over
+HTTPS under one of [phone] hosts: nginx on a server of yours, through the ssh tunnel homefind keeps open to
+it ([phone] tunnel), or Tailscale's `tailscale serve`. The private link's first visit leaves a cookie in
+your phone's browser, and that port answers nothing without it.
 
 What's served there is web.py's UI, minus what only the Firefox helper asks for (your profile from
-apply.toml above all): see web.PhoneHandler. Off until host and url are set under [phone].
+apply.toml above all): see web.PhoneHandler. Off until [phone] hosts names one.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ import signal
 import subprocess
 import threading
 import time
-from urllib.parse import urlsplit
 
 from .store import Store
 
@@ -26,13 +26,18 @@ COOKIE = "homefind"
 COOKIE_DAYS = 400  # the most a browser keeps one
 
 
+def hosts(cfg: dict) -> list[str]:
+    """The names the phone's requests may be addressed to (what passes them on keeps the name)."""
+    return [str(h).strip().lower() for h in cfg["phone"]["hosts"] if str(h).strip()]
+
+
 def enabled(cfg: dict) -> bool:
-    return bool(cfg["run"].get("web_port") and cfg["phone"]["host"] and cfg["phone"]["url"])
+    return bool(cfg["run"].get("web_port") and hosts(cfg))
 
 
-def host_name(cfg: dict) -> str:
-    """The name the phone's requests are addressed to (nginx passes it on)."""
-    return urlsplit(cfg["phone"]["url"]).hostname or ""
+def home(cfg: dict) -> str | None:
+    """The phone's page, without the private link (that never goes in a push): None while it's off."""
+    return f"https://{hosts(cfg)[0]}" if enabled(cfg) else None
 
 
 def _token(store: Store) -> str:
@@ -43,8 +48,8 @@ def _token(store: Store) -> str:
     return token
 
 
-def link(cfg: dict, store: Store) -> str:
-    return f"{cfg['phone']['url'].rstrip('/')}/{_token(store)}"
+def links(cfg: dict, store: Store) -> list[str]:
+    return [f"https://{h}/{_token(store)}" for h in hosts(cfg)]
 
 
 def new_link(store: Store) -> None:
@@ -74,7 +79,7 @@ class Tunnel:
     again when it drops (the PC slept, the network changed), a little later each time it fails in a row."""
 
     def __init__(self, cfg: dict):
-        self.host, self.port = cfg["phone"]["host"], int(cfg["phone"]["port"])
+        self.host, self.port = cfg["phone"]["tunnel"], int(cfg["phone"]["port"])
         self.ssh: subprocess.Popen | None = None
         self.stopped = threading.Event()
 
@@ -111,7 +116,10 @@ class Tunnel:
             self.ssh.terminate()
 
 
-def start(cfg: dict) -> Tunnel:
+def start(cfg: dict) -> Tunnel | None:
+    """The tunnel, if [phone] tunnel names a server to keep it open to."""
+    if not str(cfg["phone"]["tunnel"]).strip():
+        return None
     tunnel = Tunnel(cfg)
     threading.Thread(target=tunnel._run, name="phone", daemon=True).start()
     return tunnel

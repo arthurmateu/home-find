@@ -81,11 +81,11 @@ def main(argv=None) -> int:
         return publish_casa(cfg, store, args.casa_new_link)
     if args.phone or args.phone_new_link:
         if not phone.enabled(cfg):
-            print("the phone page is off: set host and url under [phone] in config.toml (and run.web_port)")
+            print("the phone page is off: set hosts under [phone] in config.local.toml (and run.web_port)")
             return 1
         if args.phone_new_link:
             phone.new_link(store)
-        print(phone.link(cfg, store))
+        print("\n".join(phone.links(cfg, store)))
         return 0
     if args.replies:
         return check_replies(cfg, store, notifier, args.dry_run, args.verbose)

@@ -128,11 +128,12 @@ remote_dir = "/var/www/casa.admou.se"   # folder nginx serves
 url = "https://casa.admou.se"
 
 [phone]
-# Your own web UI on your phone, at a private link (see the README, "On your phone"). homefind keeps an
-# ssh tunnel open to this server for it while it runs; phone-setup.sh gets the server ready, once.
-host = "alt"                     # ssh host, as in ~/.ssh/config
-url = "https://find.admou.se"
-port = 8766                      # 127.0.0.1:8766 on both ends of the tunnel
+# Your own web UI on your phone, at a private link (see the README, "On your phone"). Set in
+# config.local.toml, as it's about how your machines reach each other:
+#   hosts = ["find.admou.se"]   # the names it's reached under, over HTTPS; the first goes in pushes
+#   tunnel = "alt"              # keep an ssh tunnel open to this server, for its nginx (phone-setup.sh)
+# With Tailscale instead: hosts = ["<pc>.<tailnet>.ts.net"], no tunnel, and `tailscale serve --bg 8766`.
+port = 8766                      # homefind listens for the phone on 127.0.0.1:8766
 
 # every_minutes = how often --loop checks each source (kept hourly to stay well
 # clear of rate limits, except ImmoScout). A source that gets blocked pauses itself
