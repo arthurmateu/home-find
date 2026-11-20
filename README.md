@@ -321,9 +321,9 @@ telling which one a form is for): apply there, and Mark applied.
   fields the way ImmoScout24's German form does; the helper knows what they're
   called in English and on Immowelt (`SAME` in `homefind/apply.user.js`).
 - **Full auto** in ⚙ Settings (with `--loop`) opens new flats in Firefox by
-  itself: ImmoScout24 ones only (where you apply, see below), and not reposts
-  (a flat that was on another site first counts as new once it's on
-  ImmoScout24). By tier:
+  itself, on every site with ✉ Apply, and not reposts. A flat that was on
+  another site first counts as new once it's on ImmoScout24, so it's opened
+  there too, unless it already got sent on the other site. By tier:
   - a **Match** gets your message sent: the helper sends it (once "Send in …
     s" has run down), closes the tab and your phone gets "✓ Applied"; its
     badge says "Auto-applied". At most `max_per_day` (10) a day, counting
@@ -561,7 +561,7 @@ ImmoScout24 ad turns up.
 - The ImmoScout24 app API is unofficial. If it stops working, set up a saved search with e-mail alerts on immobilienscout24.de.
 - Automated access is against most portals' terms (Check24's too, for the internet chip); the request rate above is kept low, keep it to personal use.
 - The internet chip's Check24 lookups use the API behind its comparison page, which can change without notice; until it's fixed, cards fall back to the Breitbandatlas ("~").
-- Full auto and Autofill + send send messages from your ImmoScout24 account under your name. ImmoScout may not like automated contact requests: keep `max_per_day` low.
+- Full auto and Autofill + send send messages from your accounts (ImmoScout24, Kleinanzeigen, WG-Gesucht) under your name. The portals may not like automated contact requests: keep `max_per_day` low.
 - The contact form is filled in by its labels, as they are on screen; if a site renames one, update `apply.toml` (or `SAME` in `homefind/apply.user.js`, for an English or Immowelt name). If the helper stops filling in or noticing sends altogether, the site changed the page: `homefind/apply.user.js` needs a look.
 - Many good ImmoScout listings are "Plus members only" for their first days; the push says so.
 

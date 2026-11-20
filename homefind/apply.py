@@ -13,8 +13,8 @@ Three switches on the web page's Settings (SWITCHES) say what it does by itself:
 - Autofill + send: ✉ Apply opens it with #homefind=send, which presses the send
   button too.
 - Full auto: new flats that aren't reposts (a flat's first ad on ImmoScout24 isn't
-  one, see app._first_here) are opened in Firefox by themselves, ImmoScout24's
-  (SOURCES) only: a Match (rules.tier) gets sent (#homefind=send), at most
+  one, see app._first_here) are opened in Firefox by themselves, on every site in
+  FORMS: a Match (rules.tier) gets sent (#homefind=send), at most
   apply.max_per_day a day and only without ⚠ warnings; a Good one, or a Match
   that can't be sent, gets the form filled in for you (#homefind=auto).
 A form that asks for something apply.toml doesn't cover is never sent: it's left
@@ -55,7 +55,7 @@ FORMS = {"immoscout": re.compile(r"immobilienscout24\.de/(?:en/)?expose/(\d+)"),
          "inberlinwohnen": re.compile(r"gewobag\.de/.*?/mietangebote/([\w-]+)|howoge\.de/.*?/detail/([\d-]+)\.html|"
                                       r"stadtundland\.de/wohnungssuche/([^/?#]+)|berlinovo\.de/de/wohnung-id/([\w-]+)|"
                                       r"wbm\.de/.*?immobilie(?:\]|%5D)=([\w/%-]+)|degewo\.de/|gesobau\.de/")}
-SOURCES = ["immoscout"]  # where you apply: Full auto opens new flats there, and a flat turning up there is news
+SOURCES = ["immoscout"]  # where you'd rather apply: a flat turning up there after another site is news (app._first_here)
 SWITCHES = {"auto": False, "fill": True, "send": False}  # the Settings' switches (see above), and how they start
 AUTO_TIERS = ("match", "good")  # what Full auto opens: Matches to send, Good ones to fill in
 STEPS = ("opening", "filling", "ready", "sending", "sent", "failed")
@@ -197,9 +197,10 @@ class Applier:
                            "auto": auto, "send": send}
 
     def auto(self, listing, verdict, tier: str | None, store: Store) -> None:
-        """A new flat that isn't a repost, in `tier` (rules.tier): with Full auto on, it opens an ImmoScout24
-        Match in Firefox to send, a Good one to fill in."""
-        if not switches(store)["auto"] or listing.source not in SOURCES or tier not in AUTO_TIERS:
+        """A new flat that isn't a repost, in `tier` (rules.tier): with Full auto on, it opens a Match in
+        Firefox to send, a Good one to fill in, on any site the helper fills in (FORMS). The same flat on
+        ImmoScout24 later is opened again only if this one didn't get sent (app._first_here)."""
+        if not switches(store)["auto"] or listing.source not in FORMS or tier not in AUTO_TIERS:
             return
         problem = self.problem()
         if problem:

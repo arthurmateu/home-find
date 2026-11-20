@@ -292,7 +292,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
     <div class="controls">
       <button class="btn" id="check" hidden>↻ Check now</button>
       <a class="btn on" id="auto-on" href="#settings" hidden
-         title="New ImmoScout24 Matches get your message sent by themselves. Settings has the switch.">Full auto is on</a>
+         title="New Matches get your message sent by themselves. Settings has the switch.">Full auto is on</a>
       <a class="btn" id="helper" href="/homefind.user.js" hidden>Install Firefox helper</a>
       <label class="sort" id="sort-box">Sort
         <select id="sort">
@@ -1139,7 +1139,7 @@ function renderStatus() {
 // Firefox helper's install link, in the header until it's installed (or when there's a newer one). Full auto only
 // with --loop: it acts on new flats as they're found.
 const SWITCH_TIPS = {
-  auto: (a) => `New ImmoScout24 flats get opened in Firefox by themselves: a Match gets your message sent (at most ` +
+  auto: (a) => `New flats get opened in Firefox by themselves (on every site with ✉ Apply): a Match gets your message sent (at most ` +
                `${a.max_per_day} a day; one with ⚠ warning signs only gets filled in), a Good one gets the form filled in, ` +
                `for you to send.`,
   fill: (a) => a.switches.send ? "On with Autofill + send." :
@@ -1663,7 +1663,7 @@ $("switches").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-switch]");
   if (!b || b.disabled) return;
   const a = data.apply, name = b.dataset.switch, on = !a.switches[name], before = { ...a.switches };
-  if (on && name === "auto" && !confirm(`homefind will send your message from apply.toml to every new ImmoScout24 Match ` +
+  if (on && name === "auto" && !confirm(`homefind will send your message from apply.toml to every new Match (ImmoScout24, Kleinanzeigen and the other sites with ✉ Apply) ` +
       `by itself (up to ${a.max_per_day} a day), and fill in the form of every new Good one for you to send. Turn Full auto on?`)) return;
   if (on && name === "send" && !confirm("✉ Apply will send your message from apply.toml as soon as the form is filled in, " +
                                         "without you checking it first. Turn that on?")) return;
