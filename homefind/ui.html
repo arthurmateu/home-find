@@ -143,6 +143,12 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .applying { margin: 0; font-size: 13px; padding: 6px 8px; border-radius: 8px; background: var(--chip); color: var(--ink); }
 .applying.wait { background: var(--warn-bg); color: var(--warn); }
 .applying.bad { background: var(--bad-bg); color: var(--bad); }
+/* A security check (apply.py, Applier.captcha): the site's picture, and a box for what it says. */
+.captcha { display: grid; gap: 6px; margin: 0; }
+.captcha img { width: 100%; max-width: 320px; border-radius: 6px; border: 1px solid var(--line); background: #fff; image-rendering: auto; }
+.captcha form { display: flex; gap: 6px; max-width: 320px; }
+.captcha input { flex: 1; min-width: 0; font: inherit; font-size: 18px; letter-spacing: .08em; padding: 6px 8px; border-radius: 8px;
+                 border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--chip); color: var(--muted); }
 .chip.con { background: var(--bad-bg); color: var(--bad); }
@@ -745,14 +751,40 @@ function appliedBadge(l) {
 // ---- applying (apply.py): the Firefox helper fills in the ad's contact form (on the sites in apply.FORMS).
 // l.applying is where that's at: a step, and a note to show on the card.
 const canApply = (l) => !!data.apply && data.apply.forms.includes(l.source) && !l.gone;
-const BUSY = { opening: "Opening…", filling: "Filling in…", sending: "Sending…" };
+const BUSY = { opening: "Opening…", filling: "Filling in…", sending: "Sending…", captcha: "Security check…" };
 const waitsForYou = (l) => l.applying?.step === "ready";
 // Worth following closely (see poll): on its way, or waiting for you since less than half an hour.
 const applyActive = (l) => !!BUSY[l.applying?.step] || (waitsForYou(l) && Date.now() / 1000 - l.applying.at < 1800);
 function applyNote(l) {
   const a = l.applying;
   if (!a || a.step === "sent" || !data.apply) return "";
+  if (a.step === "captcha" && a.captcha) return captchaBox(l, a);
   return `<p class="applying${waitsForYou(l) ? " wait" : a.step === "failed" ? " bad" : ""}">${esc(a.note)}</p>`;
+}
+// A security check before the site sends it: its picture, and what it says, typed in here (on the phone too) for
+// the helper in Firefox to type in there. What you've typed survives the page redrawing (see poll: not while you type).
+const captchaDrafts = new Map();  // listing key -> what's typed in its box
+function captchaBox(l, a) {
+  const c = a.captcha;
+  if (c.answered) return `<p class="applying">${esc(a.note)}</p>`;
+  return `<div class="captcha"><p class="applying wait">${esc(a.note)}</p>` +
+    `<img src="${esc(c.image)}" alt="The security check's picture">` +
+    `<form data-captcha><input name="answer" aria-label="The characters in the picture" autocomplete="off" autocapitalize="off" ` +
+    `autocorrect="off" spellcheck="false" enterkeyhint="send" value="${esc(captchaDrafts.get(l.key) || "")}">` +
+    `<button class="btn on" type="submit">Send</button></form></div>`;
+}
+const typingCaptcha = () => !!document.activeElement?.closest?.("form[data-captcha]");
+async function answerCaptcha(key, answer) {
+  put(key, { applying: { ...byKey.get(key).applying, note: "Typing it in, in Firefox…",
+                         captcha: { ...byKey.get(key).applying.captcha, answered: true } } });
+  captchaDrafts.delete(key);
+  refresh();
+  try {
+    await post("/api/apply-captcha", { key, answer });
+  } catch (e) {
+    toast(`Couldn't pass that on: ${e.message}`);
+  }
+  poll();
 }
 // ✉ Apply opens the ad in a new tab, where the helper fills in the form (#homefind=fill), and sends it too with
 // Autofill + send on (#homefind=send). With both off, it only opens the ad. &key= tells the helper which flat
@@ -1737,6 +1769,7 @@ function bannerSeen() { if (!stale && !update?.problem && state.tab === newsTab 
 // under it, which move on by themselves ("posted 5 h ago"); those come along with the next change.
 const shape = (l) => JSON.stringify({ ...l, last_seen: 0, score: 0, band: 0, why: 0 });
 let applyPoll;  // the next quick poll, while applying
+let redrawLater = false;  // a change that came while you were typing in a security check's answer
 async function poll() {
   try {
     const sent = Date.now();
@@ -1759,7 +1792,8 @@ async function poll() {
                     next.listings.some((l) => !byKey.has(l.key) || shape(byKey.get(l.key)) !== shape(l));
     data = next;
     index();
-    if (changed) refresh(); else renderStatus();
+    if ((changed || redrawLater) && typingCaptcha()) redrawLater = true;  // not under your fingers: once you're done
+    else if (changed || redrawLater) { redrawLater = false; refresh(); } else renderStatus();
     if (!looking()) {
       for (const l of fresh.filter(alertWorthy)) unseen.add(l.key);
       markTab();
@@ -1916,6 +1950,17 @@ $("switches").addEventListener("click", async (e) => {
     toast(`Couldn't change that: ${e.message}`);
   }
 });
+$("grid").addEventListener("input", (e) => {
+  const form = e.target.closest("form[data-captcha]");
+  if (form) captchaDrafts.set(form.closest("[data-key]").dataset.key, e.target.value);
+});
+$("grid").addEventListener("submit", (e) => {
+  const form = e.target.closest("form[data-captcha]");
+  if (!form) return;
+  e.preventDefault();
+  const answer = form.elements.answer.value.trim();
+  if (answer) answerCaptcha(form.closest("[data-key]").dataset.key, answer);
+});
 $("grid").addEventListener("change", (e) => {
   if (e.target.dataset.act === "stage") setStage(e.target.closest("[data-key]").dataset.key, e.target.value || null);
 });
@@ -2039,14 +2084,20 @@ function showFlat(hash) {
   Object.assign(state, { tab: tab[0], shown: PAGE, menu: null, q: adsOf(l).find((a) => a.key === key)?.url || l.url });
   $("q").value = state.q;
   history.replaceState(null, "", `#${tab[0]}`);
-  return true;
+  return l.key;
+}
+// Once it's drawn: a security check waiting on its card (a push about one opened it) in sight, else the top.
+function toFlat(key) {
+  const check = cardOf(key)?.querySelector(".captcha");
+  if (check) check.scrollIntoView({ block: "center" }); else scrollTo(0, 0);
 }
 // ⚙ Settings and Full auto in the header are links to #settings (the tabs change the address without this firing).
 addEventListener("hashchange", () => {
   const id = location.hash.slice(1);
-  if (showFlat(id)) {
+  const flat = showFlat(id);
+  if (flat) {
     render();
-    return scrollTo(0, 0);
+    return toFlat(flat);
   }
   if (!isPage(id) || id === state.tab) return;
   Object.assign(state, { tab: id, shown: PAGE, menu: null });
@@ -2063,8 +2114,9 @@ if (resume) {  // it reloaded itself into an update: as you left it
 }
 index();
 update = data.update;
-if (!resume) showFlat(fromHash);
+const flatAsked = !resume && showFlat(fromHash);
 render();
+if (flatAsked) addEventListener("load", () => toFlat(flatAsked), { once: true });
 if (resume) {
   restoreView(resume.view);
   const l = resume.viewer && byKey.get(resume.viewer.key);

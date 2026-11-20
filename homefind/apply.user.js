@@ -553,10 +553,59 @@
     }
   }
 
+  // ---- a security check (securityCheck) on an ad homefind knows: its picture goes to homefind, for you to answer
+  // on the flat's card (on the PC or your phone), and the answer comes back here to be typed in and confirmed. A
+  // wrong one brings a new picture, which goes the same way. You can still type it in here yourself.
+  const checkPicture = () => document.querySelector(".captcha-image-container img") ||
+    [...document.querySelectorAll('img[src*="captcha"]')].find(shown);
+  function snapshot(img) {  // ImmoScout24's own picture (its site, so not off limits to a canvas): as a data: URL
+    try {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      c.getContext("2d").drawImage(img, 0, 0);
+      return c.toDataURL("image/png");
+    } catch {
+      return null;
+    }
+  }
+  const relay = { busy: false, at: 0, sent: null, answered: null, used: false };
+  async function relayCheck() {
+    if (relay.busy || Date.now() - relay.at < 2000 || !ref()) return;
+    relay.busy = true;
+    relay.at = Date.now();
+    try {
+      const img = checkPicture();
+      if (!img || !img.complete || !img.naturalWidth) return;
+      const src = img.getAttribute("src") || "";
+      const body = { ...ref(), step: "captcha", src,
+                     note: `${SITE.name} wants a security check before it sends this: type in the characters from the picture.` };
+      if (src !== relay.sent) {
+        body.image = snapshot(img);
+        if (!body.image) return;
+      }
+      const said = await call("POST", "/api/apply-report", body);
+      relay.sent = src;
+      if (!said?.answer || said.src !== src || relay.answered === src) return;
+      const form = img.closest("form");
+      const box = form?.querySelector('input[name="userAnswer"], input:not([type=hidden])');
+      const ok = form?.querySelector("button[type=submit], input[type=submit]");
+      if (!box || !ok) return;
+      relay.answered = src;
+      relay.used = true;
+      put(box, said.answer);
+      await sleep(300);
+      say("Typing in the answer from homefind…");
+      ok.click();
+    } catch { /* homefind away for a moment: asked again in a bit */ } finally {
+      relay.busy = false;
+    }
+  }
+
   // ---- the form was sent (by you, or by `run`): it went through once the site says so, or the form
-  // closes without complaining (and stays closed). A security check in its place (securityCheck) waits for you, for as long
-  // as it's up. Ads homefind sent by itself close their tab a few seconds after the site said it's sent,
-  // unless you had to pass a security check there.
+  // closes without complaining (and stays closed). A security check in its place (securityCheck) waits for an
+  // answer, for as long as it's up (see relayCheck). Ads homefind sent by itself close their tab a few seconds
+  // after the site said it's sent, unless you had to pass a security check there in Firefox.
   let watching = false;
   function watch(by, button) {
     if (watching || !ref()) return;
@@ -569,11 +618,10 @@
       if (!confirmed && securityCheck()) {
         if (!checked) {
           checked = true;
-          const note = `${SITE.name} wants a security check before it sends this: type in the characters from the picture ` +
-                       `in Firefox and confirm. homefind notices once it's sent.`;
-          say(note, "wait");
-          tell("ready", note);
+          say(`${SITE.name} wants a security check before it sends this: type in the characters from the picture here, ` +
+              `or on the flat's card in homefind (on your phone too).`, "wait");
         }
+        relayCheck();
         start = Date.now();  // the time to say it's sent counts from when the check is gone
         return;
       }
@@ -588,7 +636,7 @@
       if (sent) {
         say(by === "homefind" ? "✓ Sent by homefind." : "✓ Sent. homefind has it on Applied now.", "ok");
         tell("sent", by === "homefind" ? "Sent by homefind." : "Sent.", by);
-        if (by === "homefind" && confirmed && !checked) setTimeout(() => window.close(), 5000);
+        if (by === "homefind" && confirmed && (!checked || relay.used)) setTimeout(() => window.close(), 5000);
       } else {
         const note = complaints ? `${SITE.name} didn't take the form: see what it says there.`
                                 : `Pressed ${press}, but ${SITE.name} didn't say it was sent: check the ad in Firefox.`;

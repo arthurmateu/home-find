@@ -58,11 +58,12 @@ FORMS = {"immoscout": re.compile(r"immobilienscout24\.de/(?:en/)?expose/(\d+)"),
 SOURCES = ["immoscout"]  # where you'd rather apply: a flat turning up there after another site is news (app._first_here)
 SWITCHES = {"auto": False, "fill": True, "send": False}  # the Settings' switches (see above), and how they start
 AUTO_TIERS = ("match", "good")  # what Full auto opens: Matches to send, Good ones to fill in
-STEPS = ("opening", "filling", "ready", "sending", "sent", "failed")
+STEPS = ("opening", "filling", "ready", "sending", "captcha", "sent", "failed")
 USERSCRIPT = Path(__file__).with_name("apply.user.js")
 FIREFOX = "/mnt/c/Program Files/Mozilla Firefox/firefox.exe"  # Windows' Firefox, from WSL
 REPORT_SECONDS = 120  # an ad opened for the userscript that hasn't reported back by then: it isn't there
 QUIET_SECONDS = 180   # filling in or sending, with no word from the userscript since: its tab was closed
+CAPTCHA_QUIET_SECONDS = 60  # a security check the userscript stopped asking about
 ACTIVE_SECONDS = 1800  # an application that hasn't moved on since then isn't under way any more (see busy)
 NO_HELPER = ("Firefox didn't fill it in: is the homefind helper installed in Tampermonkey? "
              "(Install Firefox helper, in the header)")
@@ -71,7 +72,11 @@ GONE_QUIET = {
     "opening": (REPORT_SECONDS, NO_HELPER),
     "filling": (QUIET_SECONDS, "Firefox stopped saying how filling in the form went: was its tab closed? ✉ Apply tries again."),
     "sending": (QUIET_SECONDS, "Firefox stopped saying whether it was sent: check the ad in Firefox before applying again."),
+    # It asks every few seconds while the security check is up (see Applier.captcha).
+    "captcha": (CAPTCHA_QUIET_SECONDS, "Firefox stopped asking about the security check: was its tab closed? "
+                                       "Check the ad in Firefox before applying again."),
 }
+CAPTCHA_MAX_BYTES = 400_000  # the security check's picture, as a data: URL (ImmoScout24's are a few kB)
 
 
 def load_profile(path: str) -> tuple[dict | None, str | None]:
@@ -165,7 +170,8 @@ class Applier:
     def __init__(self, cfg: dict, notifier: Notifier):
         self.cfg, self.opts, self.notifier = cfg, cfg["apply"], notifier
         self.report_path = Path(cfg["run"]["db_path"]).parent / "apply-last.json"
-        self.steps: dict[str, dict] = {}  # listing key -> {step, note, at, auto, send}
+        self.steps: dict[str, dict] = {}  # listing key -> {step, note, at, auto, send}; captcha, heard: see captcha
+        self.answers: dict[str, dict] = {}  # listing key -> {src, answer}: typed in on a card, for the userscript
 
     def problem(self) -> str | None:
         """Why it can't apply, or None."""
@@ -174,8 +180,12 @@ class Applier:
     def step(self, key: str) -> dict | None:
         """Where `key`'s application is at: {step, note, at}, or None."""
         s = self.steps.get(key)
-        if s and s["step"] in GONE_QUIET and time.time() - s["at"] > GONE_QUIET[s["step"]][0]:
+        if s and s["step"] in GONE_QUIET and time.time() - s.get("heard", s["at"]) > GONE_QUIET[s["step"]][0]:
             s.update(step="failed", note=GONE_QUIET[s["step"]][1])
+        if s and s["step"] == "captcha":
+            c = s["captcha"]
+            return {"step": "captcha", "note": s["note"], "at": s["at"],
+                    "captcha": {"image": c["image"], "wrong": c["wrong"], "answered": c["answered"]}}
         return s and {k: s[k] for k in ("step", "note", "at")}
 
     def busy(self) -> bool:
@@ -183,7 +193,7 @@ class Applier:
         for you to send it, since less than ACTIVE_SECONDS. Restarting homefind now would lose track of it."""
         now = time.time()
         return any(now - s["at"] < (GONE_QUIET[s["step"]][0] if s["step"] in GONE_QUIET else ACTIVE_SECONDS)
-                   for s in list(self.steps.values()) if s["step"] in ("opening", "filling", "ready", "sending"))
+                   for s in list(self.steps.values()) if s["step"] in ("opening", "filling", "ready", "sending", "captcha"))
 
     def cancel(self, key: str) -> None:
         """Cancel on the card: it stops following the application. A tab still open in Firefox carries on
@@ -218,21 +228,26 @@ class Applier:
         open_in_firefox(f"{listing.url}#homefind={'send' if send else 'auto'}&key={quote(listing.key, safe='')}",
                         self.opts.get("firefox") or "")
 
-    def report(self, site: str, ad: str, body: dict, store: Store) -> bool:
+    def report(self, site: str, ad: str, body: dict, store: Store) -> str | None:
         """What the userscript says about an ad on `site` (`ad` as in the page's address, and the `key`
         homefind opened it with, if it did; see key_of): a step with a note (and `by` for sent: homefind
-        or you), or the form it filled in (step "form", kept in data/apply-last.json). False for an ad
-        homefind doesn't know."""
+        or you), a security check (step "captcha", see captcha), or the form it filled in (step "form",
+        kept in data/apply-last.json). The ad's key; None for an ad homefind doesn't know."""
         key = key_of(store, site, ad, body.get("key") if isinstance(body.get("key"), str) else None)
         if body["step"] == "form":
             self._keep(key or f"{site}:{ad}", body)
-            return bool(key)
+            return key
         if not key:
-            return False
+            return None
         row = store.row(key)
+        if body["step"] == "captcha":
+            self._captcha(key, row.listing, body)
+            return key
         before = self.steps.get(key, {"auto": False, "send": False})
         if before.get("step") == "sent" and body["step"] == "sent":
-            return True  # told twice
+            return key  # told twice
+        before = {k: v for k, v in before.items() if k not in ("captcha", "heard")}
+        self.answers.pop(key, None)
         s = self.steps[key] = {**before, "step": body["step"], "note": str(body.get("note") or ""), "at": time.time()}
         log.info("apply %s: %s", key, s["note"])
         listing = row.listing
@@ -250,7 +265,47 @@ class Applier:
         elif s["step"] == "failed" and s["auto"]:
             self.notifier.push("Couldn't apply", f"{headline(listing)}: {s['note']}", listing.url, warn=True,
                                key=listing.key)
+        return key
+
+    # ---- a security check (ImmoScout24's: characters from a picture) in place of the form once it's sent. The
+    # userscript sends the picture, and then asks every few seconds whether it's been answered (answer_for); you
+    # answer on the flat's card (answer), on the PC or the phone, and it types that in. A wrong answer brings a
+    # new picture, which comes the same way.
+    def _captcha(self, key: str, listing, body: dict) -> None:
+        now, src, image = time.time(), str(body.get("src") or "")[:500], body.get("image")
+        before = self.steps.get(key, {"auto": False, "send": False})
+        c = before.get("captcha") if before.get("step") == "captcha" else None
+        if c and c["src"] == src:  # the same picture, still up
+            before["heard"] = now
+            return
+        if not (isinstance(image, str) and image.startswith("data:image/") and len(image) <= CAPTCHA_MAX_BYTES):
+            return  # a new picture comes with its image
+        wrong = bool(c and c["answered"])
+        note = ("That wasn't it: here's a new picture." if wrong
+                else str(body.get("note") or "A security check before it's sent: type in the characters from the picture."))
+        self.steps[key] = {**before, "step": "captcha", "note": note, "at": now, "heard": now,
+                           "captcha": {"src": src, "image": image, "wrong": wrong, "answered": False}}
+        self.answers.pop(key, None)
+        log.info("apply %s: %s", key, "security check: a new picture, the answer was wrong" if wrong else "security check")
+        if not c:
+            self.notifier.push(f"🔒 Security check · {headline(listing)}", f"{note} Tap to answer it in homefind.",
+                               listing.url, key=listing.key)
+
+    def answer(self, key: str, text: str) -> bool:
+        """Your answer to `key`'s security check, from its card; False if there's none up."""
+        s = self.steps.get(key)
+        if not s or s["step"] != "captcha":
+            return False
+        s["captcha"]["answered"] = True
+        s.update(note="Typing it in, in Firefox…", at=time.time())
+        self.answers[key] = {"src": s["captcha"]["src"], "answer": text}
+        log.info("apply %s: security check answered", key)
         return True
+
+    def answer_for(self, key: str, src: str) -> dict | None:
+        """The answer to the picture at `src`, once: for the userscript to type in."""
+        a = self.answers.get(key)
+        return self.answers.pop(key) if a and a["src"] == src else None
 
     def _sent_today(self, store: Store) -> int:
         day, _, n = (store.meta_get("apply_sent") or "").partition(" ")

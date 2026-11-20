@@ -356,10 +356,15 @@ telling which one a form is for): apply there, and Mark applied.
   `[apply]` in `config.toml`.
 
   When ImmoScout24 asks for a **security check** after Send (characters from a
-  picture to type in, then Bestätigen), the message isn't sent yet: the tab
-  stays open for you, the card (and, with Full auto, your phone) says so, and
-  it moves to Applied once ImmoScout24 says it's sent. The tab only closes by
-  itself when ImmoScout24 said it was sent straight away.
+  picture to type in, then Bestätigen), the message isn't sent yet. The helper
+  hands the picture to homefind: you get a push, and the flat's card shows the
+  picture with a box (on the PC, and on your phone's page, scrolled to it when
+  the push opens it). What you type there goes back to Firefox, where the helper
+  types it in and confirms; a wrong answer brings ImmoScout24's next picture the
+  same way. You can still type it in Firefox instead. It moves to Applied once
+  ImmoScout24 says it's sent, and the tab closes by itself if homefind sent it
+  (straight away, or with your answer from the card). homefind never answers a
+  picture by itself: only what you type goes in.
 
 Setting it up, once:
 

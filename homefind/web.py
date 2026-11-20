@@ -329,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
             body = None
         if not isinstance(body, dict):
             return self._send(400, b"bad request")
-        if path in ("/api/apply", "/api/apply-cancel", "/api/apply-switches", "/api/apply-report"):
+        if path in ("/api/apply", "/api/apply-cancel", "/api/apply-switches", "/api/apply-report", "/api/apply-captcha"):
             return self._apply(path, body)
         if path == "/api/stage":
             return self._stage(body)
@@ -441,7 +441,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, b"bad switches")
         if path == "/api/apply" and body.get("how", "fill") not in ("fill", "send"):
             return self._send(400, b"bad how")
-        names = {"/api/apply": ("key",), "/api/apply-cancel": ("key",), "/api/apply-report": ("site", "ad")}.get(path, ())
+        names = {"/api/apply": ("key",), "/api/apply-cancel": ("key",), "/api/apply-report": ("site", "ad"),
+                 "/api/apply-captcha": ("key", "answer")}.get(path, ())
         if not all(isinstance(body.get(n), str) for n in names):
             return self._send(400, b"bad request")
         if path == "/api/apply-report" and body.get("step") not in (*apply.STEPS, "form"):
@@ -457,8 +458,17 @@ class Handler(BaseHTTPRequestHandler):
                 log.info("apply %s: cancelled", body["key"])
             elif path == "/api/apply-report":
                 found = self.applier.report(body["site"], body["ad"], body, store)
+                if body["step"] == "captcha":  # the helper, at a security check: has it been answered?
+                    said = (found and self.applier.answer_for(found, str(body.get("src") or ""))) or {}
+                    return self._send(200 if found else 404, json.dumps(said).encode(), "application/json; charset=utf-8")
                 self._changed()  # it may have just been sent
                 return self._send(204 if found else 404)
+            elif path == "/api/apply-captcha":  # your answer to a security check, from the flat's card
+                answer = body["answer"].strip()
+                if not 0 < len(answer) <= 40:
+                    return self._send(400, b"bad answer")
+                if not any(self.applier.answer(k, answer) for k in self._ads(store, body["key"])):
+                    return self._send(409, b"there's no security check waiting for an answer any more")
             else:
                 if self.phone and not self._open_on_pc(store, body["key"], body.get("how") or "fill"):
                     return self._send(404)
