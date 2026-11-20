@@ -191,6 +191,40 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.small { padding: 4px 10px; font-size: 13px; }
+/* The Applied tab: a row per flat, in groups (To do, Viewing, Waiting, Closed); a row opens into the flat's card. */
+.grid.tracker { display: block; }
+.tgroup { margin-bottom: 22px; }
+.tgroup > h2 { display: flex; align-items: baseline; gap: 6px; font-size: 15px; margin: 4px 0 8px; }
+.tgroup > h2 .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
+.tgroup > h2 button { appearance: none; border: 0; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+.tgroup.todo > h2 { color: var(--warn); }
+.trows { display: grid; gap: 6px; }
+.titem { background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.titem.open { border-color: var(--muted); }
+.titem.todo { border-left: 3px solid var(--warn); }
+.titem.closed .trow { opacity: .72; }
+.trow { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(170px, 260px) auto; gap: 4px 12px; align-items: center;
+        padding: 8px 10px; cursor: pointer; }
+.trow .thumb { width: 64px; height: 48px; border-radius: 6px; object-fit: cover; background: var(--chip); display: block; }
+.trow .main { min-width: 0; }
+.trow .t1 { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .t2 { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .t2 .gone { color: var(--bad); }
+.trow .state { display: grid; gap: 2px; font-size: 13px; min-width: 0; }
+.trow .state .label { font-weight: 600; }
+.trow .state .label.pro { color: var(--accent); } .trow .state .label.con { color: var(--bad); } .trow .state .label.warn { color: var(--warn); }
+.trow .state .news { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .todo-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.trow .todo-acts .what { flex-basis: 100%; text-align: right; font-size: 12px; color: var(--warn); font-weight: 600; }
+.texp { padding: 0 10px 10px; }
+.texp .card { max-width: 640px; }
+@media (max-width: 700px) {
+  .trow { grid-template-columns: 56px minmax(0, 1fr); }
+  .trow .thumb { width: 56px; height: 42px; }
+  .trow .state, .trow .todo-acts { grid-column: 2; }
+  .trow .todo-acts { justify-content: flex-start; }
+  .trow .todo-acts .what { text-align: left; }
+}
 .stage { border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; border-radius: 8px; padding: 5px 6px; cursor: pointer; }
 .stage:hover { border-color: var(--muted); }
 .stage.on { border-color: var(--accent); }
@@ -429,8 +463,8 @@ const BROKEN = "data:image/svg+xml," + encodeURIComponent(
 const TABS = [
   ["matches", "Matches", (l) => l.tier === "match" && !l.status],
   ["good", "Good", (l) => l.tier === "good" && !l.status],
-  ["applied", "Applied", (l) => l.status === "applied"],
-  ["hidden", "Hidden", (l) => l.status === "hidden"],
+  ["applied", "Applied", (l) => isApplied(l)],  // every flat you applied to, for good (see track)
+  ["hidden", "Hidden", (l) => l.status === "hidden" && !isApplied(l)],
 ];
 const SOURCES = { immoscout: "ImmoScout24", wggesucht: "WG-Gesucht", kleinanzeigen: "Kleinanzeigen", immowelt: "Immowelt",
                   inberlinwohnen: "inberlinwohnen", charlotte1907: "Charlotte 1907", watch: "the co-op pages" };
@@ -439,7 +473,7 @@ const GONE = { deactivated: "Deactivated", deleted: "Deleted" };
 const EMPTY = {
   matches: "No matches right now: 2+ rooms in the red area. New ones show up here and on your phone.",
   good: "Nothing good right now: 1 room in the red area, or 2+ rooms in the orange one. New ones show up here and on your phone.",
-  applied: "Nothing here yet. Flats you apply to with ✉ Apply, or mark applied after applying elsewhere, show up here.",
+  applied: "Nothing here yet. Flats you apply to with ✉ Apply, or mark applied after applying elsewhere, show up here, and stay.",
   hidden: "Nothing hidden.",
 };
 
@@ -455,7 +489,7 @@ function normalize(d) {
     l.images ??= []; l.codes ??= []; l.flags ??= []; l.notes ??= []; l.reasons ??= [];
     l.gone ??= null; l.gone_at ??= null; l.status_if_back ??= null; l.hide_at ??= null; l.applied_at ??= null;
     l.geo ??= null; l.locality ??= null; l.applied_by ??= null; l.applying ??= null; l.ads ??= [];
-    l.stage ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= []; l.replies ??= [];
+    l.stage ??= null; l.stage_at ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= []; l.replies ??= [];
     if (l.status === "saved") l.status = "applied";  // Applied was called Saved
     if (l.status_if_back === "saved") l.status_if_back = "applied";
   }
@@ -756,9 +790,9 @@ function fillMap(btn) {
 
 // How far an application got: on Applied, and on ones hidden after applying. It's also what the family page shows.
 const STAGES = [["", "No answer yet"], ["replied", "Replied"], ["invited", "Invited to a viewing"], ["viewing", "Viewing booked"],
-                ["turned_down", "Turned down"], ["got_it", "Got it"]];
+                ["turned_down", "Turned down"], ["got_it", "Got it"], ["withdrawn", "Not interested any more"]];
 function stagePicker(l) {
-  if (l.status !== "applied" && !(l.status === "hidden" && wasApplied(l))) return "";
+  if (!isApplied(l)) return "";
   return `<select class="stage${l.stage ? " on" : ""}" data-act="stage" aria-label="How far this application got">` +
          STAGES.map(([v, t]) => `<option value="${v}"${(l.stage ?? "") === v ? " selected" : ""}>${t}</option>`).join("") + `</select>`;
 }
@@ -813,12 +847,12 @@ function card(l) {
                `<button class="nav next" data-act="next" aria-label="Next photo">›</button>` : "") +
       `<span class="counter">${n > 1 ? `${i + 1} / ${n}` : "1 photo"}</span>`
     : `<div class="nophoto">No photos</div>`;
-  const applied = l.status === "applied";
+  const applied = isApplied(l);
   const gone = l.gone ? GONE[l.gone] || "Offline" : "";
   const fav = data.highlight.includes(l.source);
   const badges = (prevSeen && l.first_seen > prevSeen ? `<span class="badge new">new</span>` : "") +
                  (fav ? `<span class="badge fav">${esc(SOURCES[l.source] || l.source)}</span>` : "") +
-                 (applied || (l.status === "hidden" && wasApplied(l)) ? appliedBadge(l) : "") +
+                 (applied ? appliedBadge(l) : "") +
                  (gone ? `<span class="badge gone" title="Ad ${esc(gone.toLowerCase())}, noticed ${esc(when(l.gone_at))}. ` +
                          `Moves back by itself if it comes online again.">${esc(gone)} ${esc(day(l.gone_at))}</span>` : "");
   const notes = noteGroups(l).map(([name, cls, items]) =>
@@ -842,7 +876,6 @@ function card(l) {
       <div class="price">${esc(l.headline)}</div>
       <a class="title" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.url)}</a>
       <div class="meta">${where(l)}<span title="${esc((l.landlord || "") + sites)}">${esc(adsOf(l).map((a) => a.source).join(" + "))}</span> · seen ${esc(when(l.first_seen))}</div>
-      ${gone && applied && l.hide_at ? `<p class="offline">⊘ Offline: moves to Hidden ${esc(when(l.hide_at))}</p>` : ""}
       ${l.ok ? "" : `<p class="reasons" title="${esc(l.reasons.join("; "))}">✗ ${esc(l.reasons.map(shortReason).join(" · "))}</p>`}
       ${notes ? `<div class="notes">${notes}</div>` : ""}
       ${docs(l)}
@@ -853,11 +886,137 @@ function card(l) {
         ${applyButton(l)}
         <button class="btn${applied ? " on" : ""}" data-act="apply" aria-pressed="${applied}">${applied ? "✓ Applied" : "Mark applied"}</button>
         ${stagePicker(l)}
-        <button class="btn" data-act="hide">${l.status === "hidden" ? "Unhide" : "Hide"}</button>
+        ${applied ? "" : `<button class="btn" data-act="hide">${l.status === "hidden" ? "Unhide" : "Hide"}</button>`}
         ${openLinks(l)}
       </div>
     </div>
   </article>`;
+}
+
+// ---- the Applied tab: where each application stands, worked out from its stage, the replies and the ad
+// To dos: a form a landlord's mail asks you to fill in (or something else a person asked for), until a mail says it
+// came through, the application moves on, or you tick it off; and a viewing to pick a time for, once invited.
+const QUIET_DAYS = 21;  // this long without news, an application closes by itself (a reply opens it again)
+const GONE_DAYS = 3;    // ... and one with no answer, once its ad has been offline this long
+const MOVED_ON = ["invited", "viewing", "turned_down", "got_it", "withdrawn"];  // past filling in forms
+const DAY_MS = 864e5;
+const daysSince = (iso) => iso ? (Date.now() - new Date(iso)) / DAY_MS : 0;
+const plusDays = (iso, n) => new Date(new Date(iso).getTime() + n * DAY_MS).toISOString().slice(0, 19);
+const agoDays = (iso) => { const d = Math.floor(daysSince(iso)); return d < 1 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+const FORM_SITES = [["everreal", "everreal"], ["wohnungshelden", "wohnungshelden"], ["degewo", "degewo"], ["immomio", "immomio"]];
+const formSite = (url) => FORM_SITES.find(([k]) => url.includes(k))?.[1] || new URL(url).hostname;
+// An answer from a person (or a no or an invitation from a machine): what moves a stage on (replies.stage_for).
+const answers = (r) => ["booked", "viewing", "turned_down"].includes(r.kind) || (["asks", "reply"].includes(r.kind) && !r.automatic);
+function todos(l) {
+  const out = [];
+  if (!MOVED_ON.includes(l.stage)) {
+    let asks = [];
+    for (const r of [...l.replies].reverse()) {  // oldest first
+      if (r.confirms) asks = [];
+      else if (r.kind === "asks" && (r.action || !r.automatic)) asks.push(r);
+    }
+    if (asks.length) {
+      const form = [...asks].reverse().find((r) => r.action)?.action;
+      const last = asks.at(-1);
+      out.push({ what: form ? "form" : "asks", ids: asks.map((r) => r.id), at: last.at, done: asks.every((r) => r.ticked),
+                 link: form || last.link, site: form ? formSite(form) : null, on: last.on });
+    }
+  }
+  if (l.stage === "invited") {
+    const invite = l.replies.find((r) => r.kind === "viewing");
+    out.push({ what: "pick", at: invite?.at || l.stage_at, done: false, link: invite?.link, on: invite?.on });
+  }
+  return out;
+}
+// The replies that would have set each stage (replies.STAGE_OF). A stage one of them explains dates from it: the
+// stage's own date is when it was last set, and reading the mailbox again (new rules) sets it again.
+const SET_BY = { replied: (r) => answers(r) && ["asks", "reply"].includes(r.kind), invited: (r) => r.kind === "viewing",
+                 viewing: (r) => r.kind === "booked", turned_down: (r) => r.kind === "turned_down" };
+// {group: todo | viewing | waiting | closed, label, cls, at: since when, todo: the open to-dos}
+function track(l) {
+  const applied = l.applied_at || l.first_seen;
+  const news = l.replies.filter((r) => answers(r) || r.kind === "unread");
+  const setBy = SET_BY[l.stage] && l.replies.find(SET_BY[l.stage]);  // newest first
+  const stageAt = setBy ? setBy.at : l.stage_at;  // else you set it
+  const last = [applied, stageAt, ...news.map((r) => r.at)].filter(Boolean).sort().at(-1);
+  const quiet = daysSince(last) >= QUIET_DAYS;
+  const goneLong = l.gone && daysSince(l.gone_at) >= GONE_DAYS;
+  const s = l.stage;
+  if (s === "got_it") return { group: "closed", label: "🎉 Got it", cls: "pro", at: stageAt || last };
+  if (s === "turned_down") return { group: "closed", label: "✗ Turned down", cls: "con", at: stageAt || last };
+  if (s === "withdrawn") return { group: "closed", label: "Not interested any more", cls: "", at: stageAt || last };
+  if (!s && !news.length && (goneLong || quiet)) {
+    return goneLong ? { group: "closed", label: "No answer · ad gone", cls: "", at: plusDays(l.gone_at, GONE_DAYS) }
+                    : { group: "closed", label: `No answer in ${QUIET_DAYS / 7} weeks`, cls: "", at: plusDays(applied, QUIET_DAYS) };
+  }
+  if (quiet) return { group: "closed", label: "Went quiet", cls: "", at: plusDays(last, QUIET_DAYS) };
+  const todo = todos(l).filter((t) => !t.done);
+  const base = s === "viewing" ? { group: "viewing", label: "📅 Viewing booked", cls: "pro" }
+             : s === "invited" ? { group: "waiting", label: "📩 Invited to a viewing", cls: "pro" }
+             : s === "replied" ? { group: "waiting", label: "↩ Replied", cls: "" }
+             : { group: "waiting", label: "No answer yet", cls: "" };
+  return { ...base, group: todo.length ? "todo" : base.group, todo, at: todo[0]?.at || stageAt || last };
+}
+const TRACK_GROUPS = [
+  ["todo", "To do", "Something for you to do"],
+  ["viewing", "Viewings", ""],
+  ["waiting", "Waiting", "No news for 3 weeks, or no answer once the ad's been gone 3 days, and it closes by itself"],
+  ["closed", "Closed", ""],
+];
+const openRows = new Set();  // flats (their keys) opened into their card on the Applied tab
+function todoButtons(l, t) {
+  const where = t.on === "is24" ? "on ImmoScout24" : "";
+  const open = (label, title) => t.link
+    ? `<a class="btn small on" href="${esc(t.link)}" target="_blank" rel="noopener" data-act="link" title="${esc(title)}">${label} ↗</a>` : "";
+  if (t.what === "pick") {
+    return `<span class="what">Pick a time for the viewing</span>${open("Open invitation", `The invitation ${where}`.trim())}` +
+           `<button class="btn small" data-act="booked" title="You've got a time: Viewing booked">Booked</button>`;
+  }
+  const what = t.what === "form" ? `Fill in their form (${t.site})` : "They asked you for something";
+  return `<span class="what">${esc(what)}</span>` +
+         (t.what === "form" ? open("Fill in form", t.link) : open("Read it", `Their message ${where}`.trim())) +
+         `<button class="btn small" data-act="todo-done" data-ids="${esc(t.ids.join(" "))}" title="Done: off your To do">✓ Done</button>`;
+}
+function trow(l) {
+  const t = l.track, latest = l.replies[0];
+  const [label] = latest ? REPLY_KINDS[latest.kind] || [latest.kind] : [];
+  const img = l.images[0] ? `<img class="thumb" src="${esc(l.images[0])}" alt="" loading="lazy" decoding="async">` : `<span class="thumb"></span>`;
+  const sites = adsOf(l).map((a) => sourceName(a.source)).join(" + ");
+  const gone = l.gone ? ` · <span class="gone">ad ${esc((GONE[l.gone] || "offline").toLowerCase())} ${esc(day(l.gone_at))}</span>` : "";
+  const applied = l.applied_at ? `${l.applied_by === "homefind" ? "Auto-applied" : "Applied"} ${day(l.applied_at)} (${agoDays(l.applied_at)})` : "Applied";
+  const news = !latest ? "" : label === t.label ? `Their reply ${agoDays(latest.at)}` : `${label} · ${agoDays(latest.at)}`;
+  const acts = t.group === "todo" ? t.todo.map((x) => todoButtons(l, x)).join("") : "";
+  return `<div class="titem ${t.group}${openRows.has(l.key) ? " open" : ""}" data-key="${esc(l.key)}">
+    <div class="trow" data-act="row" aria-expanded="${openRows.has(l.key)}">
+      ${img}
+      <div class="main"><div class="t1">${esc(l.headline)}</div>
+        <div class="t2">${esc(l.title || "")}</div>
+        <div class="t2">${esc(applied)} · ${esc(sites)}${gone}</div></div>
+      <div class="state"><span class="label ${t.cls}">${esc(t.label)}</span>${news ? `<span class="news" title="The latest reply">${esc(news)}</span>` : ""}</div>
+      <div class="todo-acts">${acts}</div>
+    </div>
+    ${openRows.has(l.key) ? `<div class="texp">${card(l)}</div>` : ""}
+  </div>`;
+}
+const BY_GROUP = {
+  todo: (a, b) => b.track.at.localeCompare(a.track.at),
+  viewing: (a, b) => b.track.at.localeCompare(a.track.at),
+  waiting: (a, b) => (b.applied_at ?? b.first_seen).localeCompare(a.applied_at ?? a.first_seen),
+  closed: (a, b) => b.track.at.localeCompare(a.track.at),
+};
+function tracker(list) {
+  for (const l of list) l.track = track(l);
+  const closedOpen = prefs.get("closedOpen", false);
+  return TRACK_GROUPS.map(([id, name, hint]) => {
+    const rows = list.filter((l) => l.track.group === id).sort(BY_GROUP[id]);
+    if (!rows.length) return "";
+    const shut = id === "closed" && !closedOpen && !state.q.trim();
+    const title = id === "closed"
+      ? `<button data-act="closed" aria-expanded="${!shut}">${shut ? "▸" : "▾"} ${name}</button>` : name;
+    return `<section class="tgroup ${id}"><h2>${title}<span class="n">${rows.length}</span>` +
+           `${hint && id !== "todo" ? `<span class="hint">· ${esc(hint)}</span>` : ""}</h2>` +
+           `${shut ? "" : `<div class="trows">${rows.map(trow).join("")}</div>`}</section>`;
+  }).join("");
 }
 
 // The Settings page (#settings) takes the place of the cards, the search and the filters; the tabs stay, to go back.
@@ -866,7 +1025,8 @@ function render() {
   renderTabs();
   const settings = state.tab === SETTINGS;
   $("settings").hidden = !settings;
-  $("listings").hidden = $("filter-bar").hidden = $("sort-box").hidden = settings;
+  $("listings").hidden = $("filter-bar").hidden = settings;
+  $("sort-box").hidden = settings || state.tab === "applied";  // its groups have an order of their own
   $("to-settings").setAttribute("aria-current", settings ? "page" : "false");
   $("toggle-desc").setAttribute("aria-checked", String(state.expandAll));
   if (settings) {
@@ -875,8 +1035,10 @@ function render() {
   } else {
     const filtered = renderFilters();
     const list = visible();
-    $("grid").innerHTML = list.slice(0, state.shown).map(card).join("");
-    $("more").hidden = list.length <= state.shown;
+    const tracking = state.tab === "applied";
+    $("grid").classList.toggle("tracker", tracking);
+    $("grid").innerHTML = tracking ? tracker(list) : list.slice(0, state.shown).map(card).join("");
+    $("more").hidden = tracking || list.length <= state.shown;
     $("more").textContent = `Show more (${list.length - state.shown} left)`;
     $("empty").hidden = list.length > 0;
     const q = state.q.trim();
@@ -899,7 +1061,7 @@ function view() {
   const edge = Math.max(0, document.querySelector(".top").getBoundingClientRect().bottom);
   return {
     onScreen: scrollY > 0
-      ? [...$("grid").children].filter((c) => c.getBoundingClientRect().bottom > edge).slice(0, 12)
+      ? [...$("grid").querySelectorAll(":scope > .card, .titem")].filter((c) => c.getBoundingClientRect().bottom > edge).slice(0, 12)
           .map((c) => [c.dataset.key, c.getBoundingClientRect().top])
       : [],
     maps: [...document.querySelectorAll(".loc.open")].map((el) => el.closest(".card").dataset.key),
@@ -909,8 +1071,9 @@ function view() {
 // Back there after a redraw: the first card on screen stays where it was (or the next one, if that
 // one left the list), and what was pinned open stays open.
 function restoreView({ onScreen, maps, scores }) {
-  const kept = onScreen.find(([key]) => cardOf(key));
-  if (kept) scrollBy(0, cardOf(kept[0]).getBoundingClientRect().top - kept[1]);
+  const itemOf = (key) => $("grid").querySelector(`:scope > .card[data-key="${CSS.escape(key)}"], .titem[data-key="${CSS.escape(key)}"]`);
+  const kept = onScreen.find(([key]) => itemOf(key));
+  if (kept) scrollBy(0, itemOf(kept[0]).getBoundingClientRect().top - kept[1]);
   for (const key of maps) {
     const btn = cardOf(key)?.querySelector(".loc-btn");
     if (!btn) continue;
@@ -991,6 +1154,7 @@ const put = (key, fields) => { const l = byKey.get(key); if (l) Object.assign(l,
 const stamp = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
 // You applied, then hid it (or it went offline and moved to Hidden): Unhide puts it back on Applied.
 const wasApplied = (l) => !!l.applied_at || l.status_if_back === "applied";
+const isApplied = (l) => l.status === "applied" || wasApplied(l);  // on the Applied tab, whatever became of the ad
 // Marking an ad applied records when; Undo and Unhide pass back the date it had. Hiding it keeps
 // the date, anything else drops it (as Store.set_status does).
 async function setStatus(key, status, appliedAt = stamp()) {
@@ -1036,9 +1200,28 @@ async function notThisFlat(key, id, dismissed = true) {
   poll();
 }
 
+// ✓ Done on a to-do (the replies that asked for it): off To do, with an Undo.
+async function tickTodo(key, ids, done) {
+  const l = byKey.get(key), before = l.replies;
+  put(key, { replies: l.replies.map((r) => ids.includes(r.id) ? { ...r, ticked: done } : r) });
+  editedAt.set(key, Infinity);
+  refresh();
+  if (done) toast("Done: off your To do.", () => tickTodo(key, ids, false));
+  try {
+    await post("/api/todo", { key, ids, done });
+    editedAt.set(key, Date.now());
+    peers?.postMessage({ type: "todo", key, ids, done });
+  } catch (e) {
+    editedAt.delete(key);
+    put(key, { replies: before });
+    refresh();
+    toast(`Couldn't change that: ${e.message}`);
+  }
+}
+
 async function setStage(key, stage) {
-  const before = byKey.get(key).stage;
-  put(key, { stage });
+  const before = byKey.get(key).stage, beforeAt = byKey.get(key).stage_at;
+  put(key, { stage, stage_at: stage && stamp() });
   editedAt.set(key, Infinity);
   render();
   try {
@@ -1048,7 +1231,7 @@ async function setStage(key, stage) {
     editedAt.set(key, Date.now());
     peers?.postMessage({ type: "stage", key, stage });
   } catch {
-    put(key, { stage: before });
+    put(key, { stage: before, stage_at: beforeAt });
     editedAt.delete(key);
     render();
     toast(update ? `Couldn't save that: ${updating()}` : "Couldn't save that. Is homefind still running?");
@@ -1521,7 +1704,8 @@ async function poll() {
     // except for an Applied/Hide made here that hadn't reached it when it answered.
     for (const l of next.listings) {
       const cur = byKey.get(l.key);
-      if (cur && (editedAt.get(l.key) ?? 0) >= sent) Object.assign(l, { status: cur.status, hide_at: cur.hide_at, applied_at: cur.applied_at, stage: cur.stage });
+      if (cur && (editedAt.get(l.key) ?? 0) >= sent) Object.assign(l, { status: cur.status, hide_at: cur.hide_at, applied_at: cur.applied_at, stage: cur.stage,
+                                                                                stage_at: cur.stage_at, replies: cur.replies });
     }
     // A flat none of whose ads were here before, or one whose ImmoScout24 ad just turned up after another
     // site's (alertWorthy: see _first_here in app.py). Not a card that only switched ads, its first one gone offline.
@@ -1570,7 +1754,12 @@ peers?.addEventListener("message", ({ data: m }) => {
     editedAt.set(m.key, Date.now());
     refresh();
   } else if (m.type === "stage") {  // how far an application got, set in another tab
-    put(m.key, { stage: m.stage });
+    put(m.key, { stage: m.stage, stage_at: m.stage && stamp() });
+    editedAt.set(m.key, Date.now());
+    refresh();
+  } else if (m.type === "todo") {  // a to-do ticked off in another tab
+    const l = byKey.get(m.key);
+    if (l) put(m.key, { replies: l.replies.map((r) => m.ids.includes(r.id) ? { ...r, ticked: m.done } : r) });
     editedAt.set(m.key, Date.now());
     refresh();
   } else if (m.type === "check") {  // Check now pressed in another tab
@@ -1684,18 +1873,30 @@ $("switches").addEventListener("click", async (e) => {
   }
 });
 $("grid").addEventListener("change", (e) => {
-  if (e.target.dataset.act === "stage") setStage(e.target.closest(".card").dataset.key, e.target.value || null);
+  if (e.target.dataset.act === "stage") setStage(e.target.closest("[data-key]").dataset.key, e.target.value || null);
 });
 $("grid").addEventListener("click", (e) => {
   const el = e.target.closest("[data-act]");
   if (!el) return;
-  const cardEl = el.closest(".card");
-  const l = byKey.get(cardEl.dataset.key);
+  if (el.dataset.act === "closed") {  // the Applied tab's Closed group, opened or shut
+    prefs.set("closedOpen", !prefs.get("closedOpen", false));
+    return refresh();
+  }
+  const cardEl = el.closest("[data-key]");  // a card, or a row on the Applied tab
+  const l = cardEl && byKey.get(cardEl.dataset.key);
   if (!l) return;
   const act = el.dataset.act;
-  if (act === "prev" || act === "next") step(l, act === "next" ? 1 : -1, cardEl);
+  if (act === "link") return;  // a link in a row: it opens, the row stays as it is
+  if (act === "row") {
+    if (e.target.closest("a, button, select")) return;
+    openRows.has(l.key) ? openRows.delete(l.key) : openRows.add(l.key);
+    return refresh();
+  }
+  if (act === "todo-done") tickTodo(l.key, el.dataset.ids.split(" "), true);
+  else if (act === "booked") setStage(l.key, "viewing");
+  else if (act === "prev" || act === "next") step(l, act === "next" ? 1 : -1, cardEl);
   else if (act === "zoom") openViewer(l, photoAt.get(l.key) || 0);
-  else if (act === "apply") setStatus(l.key, l.status === "applied" ? null : "applied", l.applied_at || undefined);  // from Hidden: keeps its date
+  else if (act === "apply") setStatus(l.key, isApplied(l) ? null : "applied", l.applied_at || undefined);
   else if (act === "cancel-apply") cancelApplying(l.key);
   else if (act === "not-this-flat") notThisFlat(l.key, el.dataset.id);
   else if (act === "fill" && el.dataset.how) {  // without: it only opens the ad

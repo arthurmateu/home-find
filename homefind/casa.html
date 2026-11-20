@@ -271,7 +271,7 @@ $("map").addEventListener("click", (e) => {
 
 // ---- the flats
 const STAGES = { replied: "↩ Responderam", invited: "📩 Convite para visita", viewing: "📅 Visita marcada", turned_down: "Não deu certo",
-                 got_it: "🎉 Consegui!" };
+                 got_it: "🎉 Consegui!", withdrawn: "Desisti" };
 const BANDS = { great: "Ótimo", good: "Bom", ok: "Ok", weak: "Fraco" };
 const chips = (label, kind, items) => items.length
   ? `<p class="chips ${kind}"><span class="lab">${label}</span>${items.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</p>` : "";
@@ -289,7 +289,7 @@ function card(f) {
   const price = f.rent ? `<p class="price"><b>${f.approx ? "~" : ""}${f.rent.toLocaleString("pt-BR")} €</b> warm</p>` : "";
   const sent = f.applied ? `Enviada em ${longDay.format(dayOf(f.applied))}` : "Enviada há um tempo";
   const answer = f.replied ? ` · Resposta em ${longDay.format(dayOf(f.replied))}` : "";  // the last one, from their mail
-  return `<article class="flat${f.stage === "turned_down" ? " turned-down" : ""}" id="f-${esc(f.id)}">${media}<div class="body">
+  return `<article class="flat${["turned_down", "withdrawn"].includes(f.stage) ? " turned-down" : ""}" id="f-${esc(f.id)}">${media}<div class="body">
     <div class="top"><h3>${esc(f.area)}</h3><span class="pill ${esc(f.stage || "")}">${STAGES[f.stage] || "Sem resposta ainda"}</span></div>
     ${facts ? `<p class="facts">${esc(facts)}</p>` : ""}${price}
     <p class="meta">${esc(sent + answer)} · ${f.online ? "Anúncio no ar" : "Anúncio encerrado"}</p>

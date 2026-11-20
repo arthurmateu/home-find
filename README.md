@@ -163,20 +163,36 @@ start (saved halfway through an edit, say) tries again every half minute.
   on, the header says so, linking there.
 - **Descriptions:** per card, or Expand descriptions in Settings for all.
 - **✉ Apply** on the cards (not Charlotte's): see [Applying](#applying) below.
-- **How far it got:** a dropdown next to ✓ Applied, on the Applied tab and on
-  ones hidden after applying: no answer yet, Replied, Viewing, Turned down or
-  Got it. It goes for the flat on every site it's on.
+- **The Applied tab** keeps every flat you've applied to, for good, whatever
+  became of its ad: a row each (when you applied, on which sites, where it
+  stands, the latest reply), in groups. Click a row for the flat's card.
+  - **To do**: a form a landlord's mail asks you to fill in (degewo's, and
+    Gewobag's and berlinovo's on wohnungshelden, everreal's for Adler and Core,
+    immomio's for Gesobau), with a button to the form; something else a person
+    asked you for, with a button to their message; or a viewing to pick a time
+    for, once invited (**Booked** sets Viewing booked). A form's to-do goes by
+    itself when their mail says it came through ("Formularbestätigung") or the
+    application moves on, or with **✓ Done** (Undo for a moment after).
+  - **Viewings**: booked ones.
+  - **Waiting**: no answer yet, replied, or invited.
+  - **Closed** (folded away; click to open): turned down, got it, not interested
+    any more, and ones that closed by themselves: no answer once the ad's been
+    offline 3 days, or 3 weeks without news (`GONE_DAYS` and `QUIET_DAYS` in
+    `homefind/ui.html`). A reply that comes later opens it again.
+- **How far it got:** a dropdown next to ✓ Applied on the card of a flat you
+  applied to: no answer yet, Replied, Invited to a viewing, Viewing booked,
+  Turned down, Got it, or Not interested any more. It goes for the flat on every
+  site it's on.
 - **Mark applied / Hide** on every listing, stored in the database (both have
   Undo). Flats you applied for move to the Applied tab, so they don't take space
   under Matches, with the day you marked them on their badge (hover for the
-  time). Hiding one keeps that date, and Unhide puts it back on Applied.
+  time). They have no Hide: Not interested any more closes them instead.
   Ones marked before dates were kept (when it was still called Saved) show no
   date.
 - **Ads taken offline** are tagged **Deactivated** (switched off by the
   poster, may come back; mostly WG-Gesucht) or **Deleted**, with a grey photo
   and when it was noticed, and filed away by themselves: ones you applied for
-  stay on Applied for 2 days (`APPLIED_OFFLINE_DAYS` in `homefind/store.py`),
-  then move to Hidden; Matches and Good ones move to Hidden right away; ones you hid stay
+  stay on Applied (see above); Matches and Good ones move to Hidden; ones you hid stay
   there; ones that fail the rules are deleted for good. The Hidden tab gets a chip per
   tag. If one comes back online, it moves back to where it was (a deleted one
   shows up as new).
@@ -373,7 +389,7 @@ you of a message (ImmoScout24, Kleinanzeigen, ...). It only reads: nothing gets
 marked read, moved or deleted. The first time, it goes back to your first
 application (at most `days_back`, 90 days).
 
-- **On the card** (Applied, and Hidden for ones you applied to): each reply,
+- **On the card** (on the Applied tab): each reply,
   newest first, with what it says: **📩 Viewing invite** (a slot to pick, days to
   choose from, a time to confirm), **📅 Viewing booked** (they confirmed your
   time), **✗ Turned down**, **✍ Wants something** (papers, a form, signing up

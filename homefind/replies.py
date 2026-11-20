@@ -54,7 +54,8 @@ log = logging.getLogger("homefind")
 KINDS = ("booked", "viewing", "turned_down", "asks", "reply", "unread", "auto")
 STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_down", "asks": "replied",
             "reply": "replied"}  # unread, auto: none
-RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5}  # a stage only moves up this
+# A stage only moves up this. withdrawn: you're not interested any more (on the Applied tab), and that's that.
+RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
 RULES = 4              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
@@ -141,6 +142,20 @@ SAYS = {
 DONE = re.compile(r"formularbestätigung|(für das|fürs|nach dem) ausfüllen|formular\w*\s+(\S+\s+){0,3}(ausgefüllt|"
                   r"abgeschickt|übermittelt|erhalten|eingegangen)|(ausgefüllt|abgeschickt|übermittelt) haben|"
                   r"thanks? (you )?for (completing|filling|submitting)", re.I)
+# The form a landlord's mail asks you to fill in, where it says (or its button links to): the municipal landlords'
+# (degewo's own, Gewobag's and berlinovo's on wohnungshelden), everreal's (Adler, Core, BEB+), immomio's (Gesobau).
+FORM = re.compile(r"https?://[^\s\"'<>\])]*(/property/application/form/|everreal\.co/app/public/apply/|"
+                  r"immomio\.(com|de)/(?!(de/)?(kontakt|datenschutz|impressum|agb|privacy))\w)[^\s\"'<>\])]*", re.I)
+
+
+def form_link(text: str | None) -> str | None:
+    found = FORM.search(text or "")
+    return found and found.group(0).rstrip(".,;:")
+
+
+def confirms(r: dict) -> bool:
+    """A reply saying the form you were asked to fill in has come through (Gewobag's "Formularbestätigung")."""
+    return bool(DONE.search(f"{r['subject'] or ''}\n{r['text'] or ''}"))
 WHEN = rf"(?<!vom )(?<!from )(?<!seit )(?:{DAY})"  # not "Ihre Anfrage vom 12.11."
 SEE = r"besichtigung\w*|besichtigen|\bzeigen?\b|ansehen|anschauen|anzusehen|anzuschauen|vorbeikommen|viewing"
 BOOKED = re.compile(
@@ -732,7 +747,7 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
     reply = {"id": mail.id, "key": f.keys[0], "at": stamp(mail.at), "read_at": stamp(), "sender": mail.sender,
              "subject": mail.subject, "kind": k, "text": mail.own[:TEXT_CHARS], "link": link,
              "thread": mail.thread, "why": why, "stage_before": stage and before, "stage_set": stage,
-             "automatic": int(automatic)}
+             "automatic": int(automatic), "action": form_link(mail.hay) if k == "asks" else None}
     new = not dry_run and store.add_reply(reply)
     if (new or dry_run) and mail.thread:
         threads.setdefault(mail.thread, f.keys[0])
@@ -752,15 +767,20 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
 
 # ---- the payload's part, and ✕ on a card
 
-def for_flat(replies: dict[str, list[dict]], keys: list[str], read_on_is24: str | None = None) -> list[dict]:
+def for_flat(replies: dict[str, list[dict]], keys: list[str], read_on_is24: str | None = None,
+             ticked: set[str] = frozenset()) -> list[dict]:
     """A flat's replies (on any of its ads), newest first, as its card shows them. A mail saying there's a message
-    on ImmoScout24 (unread) goes once its messages have been read there (`read_on_is24`: when, see messenger.py)."""
+    on ImmoScout24 (unread) goes once its messages have been read there (`read_on_is24`: when, see messenger.py).
+    For the Applied tab's to-dos: `action`, the form one asks you to fill in (one read before that was kept has
+    it in its text, if anywhere); `confirms`, it says that form came through; `ticked`, you ticked its to-do off."""
     mine = [r for k in keys for r in replies.get(k, []) if not r["dismissed"]]
     if read_on_is24 and any(r["id"].startswith("is24:") for r in mine):
         mine = [r for r in mine if not (r["kind"] == "unread" and r["at"] <= read_on_is24)]
     mine.sort(key=lambda r: r["at"], reverse=True)
     return [{**{k: r[k] for k in ("id", "at", "read_at", "sender", "subject", "kind", "automatic", "text", "link", "why")},
-             "on": "is24" if r["id"].startswith("is24:") else "mail"} for r in mine]
+             "on": "is24" if r["id"].startswith("is24:") else "mail",
+             "action": r["kind"] == "asks" and (r.get("action") or form_link(r["text"])) or None,
+             "confirms": confirms(r), "ticked": r["id"] in ticked} for r in mine]
 
 
 def dismiss(store: Store, keys: list[str], id: str, dismissed: bool) -> bool:

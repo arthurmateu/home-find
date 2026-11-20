@@ -34,7 +34,7 @@ PAGE = Path(__file__).with_name("ui.html")
 CSP = ("default-src 'self'; img-src * data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'")
 STATUSES = (None, "applied", "hidden")
-STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it")  # how far an application got
+STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it", "withdrawn")  # how far an application got
 PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items()}
 FIRST_CHOICE = "immoscout"  # a flat on several sites: its card shows and opens this site's ad, while it's online
 
@@ -109,7 +109,8 @@ def _state(flat: list[Row]) -> dict:
                                         "applied_by")}
     if s.gone and not flat[0].gone:  # still online on another site
         state.update(status=s.choice, status_if_back=s.choice, gone=None, gone_at=None, hide_at=None)
-    state["stage"] = next((r.stage for r in flat if r.stage), None)  # an ad that came later doesn't have it
+    staged = next((r for r in flat if r.stage), None)  # an ad that came later doesn't have it
+    state["stage"], state["stage_at"] = (staged.stage, staged.stage_at) if staged else (None, None)
     return state
 
 
@@ -134,7 +135,7 @@ def build() -> str:
 def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: apply.Applier | None = None,
             updater: update.Updater | None = None) -> dict:
     now = datetime.now()
-    places, trips, nets, mail = store.places(), store.trips(), store.broadband(), store.replies()
+    places, trips, nets, mail, ticked = store.places(), store.trips(), store.broadband(), store.replies(), store.todos_done()
     synced = messenger.status(store)["read"]
     read_on_is24 = synced and stamp(datetime.fromtimestamp(synced))  # its message mails up to then are read there
     listings = []
@@ -163,8 +164,8 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "description": listing.description,
             "ok": verdict.ok,  # False: you applied to it, but it wouldn't pass any more (see Row.shown)
             "tier": level,  # its tab, if it passed: match or good
-            **_state(flat),  # status, gone, gone_at, status_if_back, hide_at, applied_at, applied_by, stage
-            "replies": replies.for_flat(mail, [r.listing.key for r in flat], read_on_is24),  # newest first
+            **_state(flat),  # status, gone, gone_at, status_if_back, hide_at, applied_at, applied_by, stage, stage_at
+            "replies": replies.for_flat(mail, [r.listing.key for r in flat], read_on_is24, ticked),  # newest first
             # On several sites: each one's ad, this card's first. Empty when it's only on one.
             "ads": [{"key": r.listing.key, "source": r.listing.source, "url": r.listing.url, "gone": r.gone,
                      "gone_at": r.gone_at, "ok": r.verdict.ok, "reasons": r.verdict.reasons}
@@ -320,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._stage(body)
         if path == "/api/reply":
             return self._reply(body)
+        if path == "/api/todo":
+            return self._todo(body)
         if path == "/api/is24-messages" and self.applier:  # the helper read ImmoScout24's messages
             with self._store() as store:
                 said = messenger.receive(self.cfg, store, body, self.applier.notifier)
@@ -396,6 +399,21 @@ class Handler(BaseHTTPRequestHandler):
             found = replies.dismiss(store, self._ads(store, key), id, dismissed)
         self._changed()
         self._send(204 if found else 404)
+
+    def _todo(self, body: dict):
+        """A to-do on the Applied tab ticked off ({key, ids, done: true}), or not after all (false): `ids` are the
+        flat's replies that asked for it."""
+        key, ids, done = body.get("key"), body.get("ids"), body.get("done")
+        if not (isinstance(key, str) and isinstance(ids, list) and ids and all(isinstance(i, str) for i in ids)
+                and isinstance(done, bool)):
+            return self._send(400, b"bad request")
+        with self._store() as store:
+            mail = store.replies()
+            theirs = {r["id"] for k in self._ads(store, key) for r in mail.get(k, [])}
+            if not set(ids) <= theirs:
+                return self._send(404)
+            store.tick(ids, done)
+        self._send(204)
 
     def _apply(self, path: str, body: dict):
         """✉ Apply on a card ({key, how}: it opened the ad for the Firefox helper to fill in, or send), its

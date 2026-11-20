@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS trips (q TEXT PRIMARY KEY, minutes INTEGER, how TEXT,
 CREATE TABLE IF NOT EXISTS broadband (q TEXT PRIMARY KEY, data TEXT, at TEXT);
 -- Mail about a flat you applied to (see replies.py), by its Message-ID. `key` is the ad it was matched to
 -- (any of the flat's), `why` how (JSON), stage_set what it moved the flat's stage to, from stage_before;
--- automatic: a machine sent it (an auto-reply, a no-reply address).
+-- automatic: a machine sent it (an auto-reply, a no-reply address); action: the form it asks you to fill in, if any.
 CREATE TABLE IF NOT EXISTS replies (
     id           TEXT PRIMARY KEY,
     key          TEXT NOT NULL,
@@ -52,19 +52,23 @@ CREATE TABLE IF NOT EXISTS replies (
     stage_before TEXT,
     stage_set    TEXT,
     automatic    INTEGER NOT NULL DEFAULT 0,
-    dismissed    INTEGER NOT NULL DEFAULT 0
+    dismissed    INTEGER NOT NULL DEFAULT 0,
+    action       TEXT
 );
 CREATE INDEX IF NOT EXISTS replies_key ON replies (key);
+-- To-dos on the Applied tab you ticked off (a form a landlord asked you to fill in, say): the replies that asked,
+-- by their id, so a tick outlives the mailbox being read again (see replies._again).
+CREATE TABLE IF NOT EXISTS todo_done (id TEXT PRIMARY KEY, at TEXT NOT NULL);
 -- ImmoScout24's conversations as the Firefox helper read them (see messenger.py): {item, detail} as JSON, the
 -- conversation list's entry and the conversation itself, as its API has them.
 CREATE TABLE IF NOT EXISTS is24_conversations (id TEXT PRIMARY KEY, reference_id TEXT, updated TEXT, data TEXT, read_at TEXT);
 """
 
 REPLY = ("id", "key", "at", "read_at", "sender", "subject", "kind", "text", "link", "thread", "why", "stage_before",
-         "stage_set", "automatic", "dismissed")
+         "stage_set", "automatic", "dismissed", "action")
 
 
-APPLIED_OFFLINE_DAYS = 2  # an ad you applied to that's taken offline stays on Applied this long, then moves to Hidden
+APPLIED_OFFLINE_DAYS = 2  # an ad you applied to that's taken offline is marked hidden after this long (the Applied tab keeps it)
 SAME_FLAT_DAYS = 30       # ads with the same rent, size and postcode are the same flat if first seen within this of each other
 
 
@@ -126,6 +130,8 @@ class Store:
                        "stage_at"):
             if column not in columns:
                 self.db.execute(f"ALTER TABLE listings ADD COLUMN {column} TEXT")
+        if "action" not in {row[1] for row in self.db.execute("PRAGMA table_info(replies)")}:  # added later
+            self.db.execute("ALTER TABLE replies ADD COLUMN action TEXT")
 
     def close(self) -> None:
         self.db.close()
@@ -201,6 +207,18 @@ class Store:
                                    " applied_by = CASE ? WHEN 'applied' THEN COALESCE(?, applied_by)"
                                    " WHEN 'hidden' THEN applied_by END WHERE key = ?",
                                    (status, status, status, applied_at, status, applied_by, key)).rowcount == 1
+
+    def todos_done(self) -> set[str]:
+        """The replies whose to-do you ticked off (see tick)."""
+        return {id for (id,) in self.db.execute("SELECT id FROM todo_done")}
+
+    def tick(self, ids: list[str], done: bool) -> None:
+        """A to-do ticked off (or, `done` False, not after all): the replies that asked for it."""
+        with self.db:
+            if done:
+                self.db.executemany("INSERT OR IGNORE INTO todo_done VALUES (?, ?)", [(id, stamp()) for id in ids])
+            else:
+                self.db.executemany("DELETE FROM todo_done WHERE id = ?", [(id,) for id in ids])
 
     def set_stage(self, key: str, stage: str | None) -> bool:
         """How far the application got (None: no answer yet)."""
