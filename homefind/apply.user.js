@@ -264,6 +264,14 @@
   const formPage = () => [...document.querySelectorAll("a[href], iframe[src]")].map((el) => el.href || el.src || "")
     .find((h) => /^https:/.test(h) && new URL(h).pathname !== location.pathname &&
                  (ELSEWHERE.test(h) || (SITE.form?.test(h) && new URL(h).origin === location.origin)));
+  // "ab sofort" in a field that wants a date (Wohnungshelden's "Ab wann können Sie die Wohnung anmieten?",
+  // TT.MM.JJJJ): today's.
+  const asDate = (el, want) => {
+    if (!/^(ab )?sofort$/i.test(String(want))) return want;
+    const d = new Date(), two = (n) => String(n).padStart(2, "0");
+    if (el.type === "date") return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+    return /^(tt|dd)\.mm\.(jjjj|yyyy)$/i.test(el.placeholder || "") ? `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}` : want;
+  };
   // Goes there, telling the page there what to do (the same as here) and which ad it's for.
   const goTo = (href, how) => {
     const r = ref() || {};
@@ -409,7 +417,8 @@
           if (opt) { expect = textOf(opt); opt.click(); }
           else { why = `no option “${want}” (it has ${opts.map(textOf).filter(Boolean).join(", ")})`; el.click(); }
         } else {
-          put(el, String(want));
+          expect = asDate(el, want);
+          put(el, String(expect));
         }
         await sleep(60);
         // (a dropdown's button can show an arrow or the like next to the option)
