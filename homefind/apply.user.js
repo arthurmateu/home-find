@@ -155,10 +155,11 @@
     onerror: () => fail(new Error(`homefind isn't running (${HOMEFIND})`)),
     ontimeout: () => fail(new Error("homefind didn't answer")),
   }));
-  // How the application is going, for the ad's card in homefind (it ignores ads it doesn't know).
+  // How the application is going, for the ad's card in homefind (it ignores ads it doesn't know). Settles once
+  // homefind has it (or couldn't be reached).
   const report = (step, body) => {
     const r = ref();
-    if (r) call("POST", "/api/apply-report", { ...r, step, ...body }).catch(() => {});
+    return r ? call("POST", "/api/apply-report", { ...r, step, ...body }).catch(() => {}) : Promise.resolve();
   };
   const tell = (step, note, by) => report(step, { note, by });
 
@@ -604,8 +605,8 @@
 
   // ---- the form was sent (by you, or by `run`): it went through once the site says so, or the form
   // closes without complaining (and stays closed). A security check in its place (securityCheck) waits for an
-  // answer, for as long as it's up (see relayCheck). Ads homefind sent by itself close their tab a few seconds
-  // after the site said it's sent, unless you had to pass a security check there in Firefox.
+  // answer, for as long as it's up (see relayCheck). Ads homefind sent by itself close their tab as soon as the
+  // site said it's sent and homefind has heard, unless you had to pass a security check there in Firefox.
   let watching = false;
   function watch(by, button) {
     if (watching || !ref()) return;
@@ -635,8 +636,9 @@
       watching = false;
       if (sent) {
         say(by === "homefind" ? "✓ Sent by homefind." : "✓ Sent. homefind has it on Applied now.", "ok");
-        tell("sent", by === "homefind" ? "Sent by homefind." : "Sent.", by);
-        if (by === "homefind" && confirmed && (!checked || relay.used)) setTimeout(() => window.close(), 5000);
+        const told = tell("sent", by === "homefind" ? "Sent by homefind." : "Sent.", by);
+        // Closed as soon as homefind has heard (ImmoScout24's spinner under "Message sent" leads nowhere you need).
+        if (by === "homefind" && confirmed && (!checked || relay.used)) Promise.race([told, sleep(3000)]).then(() => window.close());
       } else {
         const note = complaints ? `${SITE.name} didn't take the form: see what it says there.`
                                 : `Pressed ${press}, but ${SITE.name} didn't say it was sent: check the ad in Firefox.`;
