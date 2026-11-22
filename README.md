@@ -247,7 +247,9 @@ start (saved halfway through an edit, say) tries again every half minute.
   no fitted kitchen 5 (on ImmoScout24 and Kleinanzeigen, an ad without the box ticked; elsewhere one that says so,
   "ohne Einbauküche"; not when the text names a stove and a sink, a Küchenzeile, ...), semi-basement, a rent that goes up by itself
   every year 3 (Staffelmiete, Indexmiete, "erhöht sich jährlich um 2,5 %"), a motorway
-  (out of its tunnels) within 100 m 20, 200 m 10, 300 m 5. ImmoScout Plus-only listings aren't
+  (out of its tunnels) within 100 m 20, 200 m 10, 300 m 5, what the ad leaves out (a private landlord 3,
+  not verified 3, no house number 4, only 2-5 photos 3, round figures 2; each on its own, not for municipal and
+  co-op landlords). ImmoScout Plus-only listings aren't
   marked down (you're a member). Tune it in `homefind/rating.py`. Push
   notifications start with the score.
   What's within walking distance needs the flat's house: ImmoScout24's pin
@@ -267,8 +269,9 @@ start (saved halfway through an edit, say) tries again every half minute.
   scam signs marked ⚠ (see Filtering), then what to know before going for it
   (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse (also "a sum of 2000 € for the kitchen"), "warm estimated", with how on
   hover: "700 € cold + ~173 € Nebenkosten (55 € + 2.8 €/m² × 46 m², typically ±40 €)",
-  furnished, no kitchen, semi-basement, a motorway close by ("A100 80 m"), a rent that goes up by itself, few details (no
-  house number, five photos or fewer and round figures, all three), too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
+  furnished, no kitchen, semi-basement, a motorway close by ("A100 80 m"), a rent that goes up by itself, what the ad
+  leaves out (no house number 4, only 2-5 photos 3, round figures 2, besides a private landlord 3 and not
+  verified 3, each on its own; not for municipal and co-op landlords), too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,
   whichever is quicker, and how far ("20 min by transport (5.4 km)"; in the
   place's own colour, its `pill`; within 20 minutes the time is in bold, and under Pros when it's worth points), and the

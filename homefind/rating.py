@@ -21,9 +21,11 @@ Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; stre
          none for one with score = false; one with boost = true also takes a flat in the orange
          a tier up within 20 min, see boost),
          minus: scam signs (8 per point), Ablöse, estimated rent, no fitted kitchen 5, semi-basement,
-         a rent that goes up by itself every year 3 (Staffelmiete, Indexmiete, "+2,5 % jährlich").
+         a rent that goes up by itself every year 3 (Staffelmiete, Indexmiete, "+2,5 % jährlich"),
+         what the ad leaves out (sparse): a private landlord 3, not verified 3, no house number 4, 2-5 photos 3,
+         round figures 2.
 IS24 Plus-only listings aren't marked down: you're a Plus member.
-Notes, worth no points: too residential (see residential), Altbau, few details (see few_details).
+Notes, worth no points: too residential (see residential), Altbau.
 """
 
 from __future__ import annotations
@@ -72,9 +74,12 @@ RENT_RISE_TEXT = re.compile(
     r"|(miete|kaltmiete|nettokaltmiete|grundmiete)\s+(erhöht|steigt)\s+sich\s+(jährlich|jedes jahr|pro jahr|alle 12 monate)"
     r"\s+um\s+(?P<pct>\d+(?:[.,]\d+)?)\s*(%|prozent)"
     r"|jährliche\w*\s+(miet)?erhöhung\w*\s+(der (netto)?kaltmiete\s+)?(um|von)\s+(?P<pct2>\d+(?:[.,]\d+)?)\s*(%|prozent)", re.I)
-# Not much to go on: no house number, few photos, round figures, all three. A heads-up worth no points, whoever lets it
-# (see the private landlord's own chip in the web UI): enough of these and it's worth asking more first.
-FEW_PHOTOS = 5
+# Not much to go on: each of these costs points on its own, with its note (see sparse). Not for municipal and co-op
+# landlords. A private landlord's note is the web UI's own chip ("private landlord, not verified"), worded neutrally.
+PRIVATE, UNVERIFIED = 3, 3  # a private person, not a company; and the site hasn't checked who they are
+NO_ADDRESS = 4              # no house number
+FEW_PHOTOS, FEW = 3, 5      # 2 to FEW photos (just one is a scam sign already)
+ROUND = 2                   # the rents on whole 50 €, the size a whole number of m²
 UPPER_FLOOR = 3  # not on the ground floor
 OLD_AREA = 5     # [bonus] old_area: a postcode you were after before
 BIG_STREET = 4   # [bonus] streets
@@ -221,20 +226,27 @@ def rent_rise(text: str) -> Part | None:
     return None
 
 
-def few_details(listing: Listing) -> Part | None:
-    """A 0-point heads-up when an ad gives little away: no house number, FEW_PHOTOS or fewer photos, and round
-    figures (the rents on whole 50 €, the size whole), all three. Any two are common (1 in 7 shown flats)."""
+def sparse(listing: Listing) -> list[Part]:
+    """What the ad leaves you guessing about, each its own Con (see PRIVATE and the rest), whoever lets the flat
+    but a municipal or co-op landlord."""
+    if listing.trusted:
+        return []
+    out = []
+    if listing.private:
+        out.append(Part(-PRIVATE, "private landlord, not a company"))
+        if not listing.signals.get("verified_landlord"):
+            out.append(Part(-UNVERIFIED, "the site hasn't verified who the landlord is"))
+    street = street_of(listing.address) or ""
+    if not re.search(r"\d", street):
+        out.append(Part(-NO_ADDRESS, "no house number in the ad" + (f": only {street}" if street else ""), "no address"))
     photos = len(listing.images) or listing.photos or 0
+    if 1 < photos <= FEW:
+        out.append(Part(-FEW_PHOTOS, f"only {photos} photos", f"only {photos} photos"))
     rents = [r for r in (listing.cold_rent, listing.warm_rent) if r]
-    round_figures = bool(rents) and all(r % 50 == 0 for r in rents) and float(listing.size_sqm or 0.5).is_integer()
-    missing = [what for what, yes in (
-        ("no address", not street_of(listing.address) or not re.search(r"\d", street_of(listing.address) or "")),
-        (f"only {photos} photo{'s' * (photos != 1)}", 0 < photos <= FEW_PHOTOS),
-        ("round figures (" + " / ".join(f"{r:.0f} €" for r in rents) + f", {listing.size_sqm or 0:g} m²)", round_figures),
-    ) if yes]
-    if len(missing) < 3:
-        return None
-    return Part(0, "few details: " + ", ".join(missing) + ". Worth asking more before going", "few details")
+    if rents and all(r % 50 == 0 for r in rents) and float(listing.size_sqm or 0.5).is_integer():
+        figures = " / ".join(f"{r:.0f} €" for r in dict.fromkeys(rents))
+        out.append(Part(-ROUND, f"round figures: {figures}, {listing.size_sqm:g} m²", "round figures"))
+    return out
 
 
 def _ago(hours: float) -> str:
@@ -467,9 +479,10 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         parts.append((-NO_KITCHEN, "no fitted kitchen: you'd have to buy and fit one", "no kitchen"))
     if _has(r"souterrain|tiefparterre|kellerwohnung", text) or (floor or 0) < 0:
         parts.append((-5, "semi-basement (Souterrain)", "semi-basement"))
-    for part in (rent_rise(text), None if listing.trusted else few_details(listing)):
-        if part:
-            parts.append(part)
+    rise = rent_rise(text)
+    if rise:
+        parts.append(rise)
+    parts += sparse(listing)
 
     score = max(0, round(sum(p[0] for p in parts)))  # no ceiling: the points under a score add up, and the best stay in order
     return score, [q for q in (Part(*p) for p in parts) if q.points or q.chip or q.label.startswith(("posted", "first seen"))]

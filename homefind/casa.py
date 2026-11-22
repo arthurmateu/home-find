@@ -77,7 +77,9 @@ SAID = [
     (r"rent \+([\d.]+) % a year", r"Aluguel sobe \1% por ano"),
     (r"Staffelmiete", "Staffelmiete: o aluguel sobe todo ano"),
     (r"Indexmiete", "Indexmiete: o aluguel sobe com a inflação"),
-    (r"few details", "Anúncio com poucos detalhes"),
+    (r"no address", "Sem endereço no anúncio"),
+    (r"only (\d+) photos", r"Só \1 fotos"),
+    (r"round figures", "Valores redondos no anúncio"),
     (r"too residential\?", "Talvez bem residencial"),
     (r"too residential", "Região bem residencial"),
     # the notes
