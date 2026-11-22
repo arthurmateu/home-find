@@ -217,6 +217,12 @@ class Store:
         return {s for (s,) in self.db.execute("SELECT DISTINCT r.sender FROM replies r JOIN todo_done t ON t.id = r.id"
                                               " WHERE r.action LIKE ? AND r.sender IS NOT NULL", (action_like,))}
 
+    def key_for_action(self, action_like: str) -> str | None:
+        """The listing of the latest reply whose action (where to do what it asks) is LIKE `action_like`."""
+        found = self.db.execute("SELECT key FROM replies WHERE action LIKE ? ORDER BY at DESC LIMIT 1",
+                                (action_like,)).fetchone()
+        return found and found[0]
+
     def tick(self, ids: list[str], done: bool) -> None:
         """A to-do ticked off (or, `done` False, not after all): the replies that asked for it."""
         with self.db:

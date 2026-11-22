@@ -2,7 +2,7 @@
 // @name         homefind: ImmoScout24 contact form
 // @namespace    homefind
 // @version      __VERSION__
-// @description  Fills in the ads' contact forms (ImmoScout24, Immowelt, Kleinanzeigen, WG-Gesucht, the municipal landlords) with your details from homefind's apply.toml, tells homefind once one is sent, and hands it what landlords wrote you in ImmoScout24's messenger.
+// @description  Fills in the ads' contact forms (ImmoScout24, Immowelt, Kleinanzeigen, WG-Gesucht, the municipal landlords) and the forms landlords' mails ask for (everreal's, Wohnungshelden's) with your details from homefind's apply.toml, tells homefind once one is sent, and hands it what landlords wrote you in ImmoScout24's messenger.
 // @match        https://www.immobilienscout24.de/*
 // @match        https://www.immowelt.de/*
 // @match        https://www.kleinanzeigen.de/*
@@ -16,6 +16,8 @@
 // @match        https://www.berlinovo.de/*
 // @match        https://app.wohnungshelden.de/*
 // @match        https://tenant.immomio.com/*
+// @match        https://vermietung.degewo.de/*
+// @match        https://*.everreal.co/*
 // @connect      localhost
 // @grant        GM_xmlhttpRequest
 // @grant        window.close
@@ -33,6 +35,9 @@
 // send also presses the form's send button; &key= says which of homefind's flats it is), or when
 // you press "✉ Fill in" in the corner. Where the form is on a page of its own (WG-Gesucht's message
 // page, a landlord's Wohnungshelden or Immomio form) it goes there in the same tab and carries on.
+// The forms a landlord's mail asks you to fill in after you applied (everreal's for Adler, Core and the like;
+// Wohnungshelden's for Gewobag, degewo, berlinovo) it fills in the same way, opened from the to-do on homefind's
+// Applied tab (#homefind=fill&key=…) or with "✉ Fill in".
 // Whenever a form is sent on an ad, it tells homefind, which moves the ad to Applied. apply.toml names
 // the fields the way ImmoScout24's German form does; SAME finds them on its English pages (filled in
 // as they are) and on the other sites too.
@@ -49,6 +54,12 @@
   // link to the ad's contact form on a page of its own. On the newer sites (`strict`) it only presses
   // buttons that stay on the page: their links elsewhere are the site's menus. Wohnungshelden and
   // Immomio host landlords' forms: those know the ad from the link homefind or the helper opened.
+  // Wohnungshelden's (and degewo's own copy of it) and everreal's also have the forms a landlord's mail
+  // asks you to fill in once you've applied (`form`); everreal's say which of the landlord's listings in
+  // their address (`ad`, which homefind finds in the mail that asked: apply.key_of), on each landlord's
+  // own site (adler-ag.everreal.co, core-berlin.everreal.co, …), where you sign in with a link they e-mail you.
+  const EVERREAL = { source: "everreal", name: "everreal", ad: /^\/(?:candidates|app)\/public\/apply\/([\w-]+)\//, login: true, strict: true,
+                     form: /\/public\/apply\/[\w-]+\/applications\// };
   const SITE = {
     "www.immobilienscout24.de": { source: "immoscout", name: "ImmoScout24", ad: /^\/(?:en\/)?expose\/(\d+)/, login: true },
     "www.immowelt.de": { source: "immowelt", name: "Immowelt", ad: /^\/expose\/([\w-]+)/, login: false },
@@ -63,9 +74,10 @@
     "www.gesobau.de": { source: "inberlinwohnen", name: "GESOBAU", strict: true },
     "www.wbm.de": { source: "inberlinwohnen", name: "WBM", ad: /\[immobilie\]=([\w/-]+)/, strict: true },
     "www.berlinovo.de": { source: "inberlinwohnen", name: "berlinovo", ad: /^\/de\/wohnung-id\/([\w-]+)/, strict: true },
-    "app.wohnungshelden.de": { source: "", name: "Wohnungshelden", strict: true },
+    "app.wohnungshelden.de": { source: "", name: "Wohnungshelden", strict: true, form: /\/property\/application\/form\// },
+    "vermietung.degewo.de": { source: "", name: "degewo", strict: true, form: /\/property\/application\/form\// },
     "tenant.immomio.com": { source: "", name: "Immomio", login: true, strict: true },
-  }[location.hostname];
+  }[location.hostname] || (/\.everreal\.co$/.test(location.hostname) ? EVERREAL : null);
   if (!SITE) return;
   const address = () => { try { return decodeURIComponent(location.pathname + location.search); } catch { return location.pathname + location.search; } };
   const adId = () => SITE.ad && address().match(SITE.ad)?.[1];
@@ -102,9 +114,11 @@
   const digits = (s) => String(s ?? "").replace(/\D/g, "");
   const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
   const textOf = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/\s+/g, " ").trim();
-  const CONTROLS = "input, select, textarea, [role=switch], [role=checkbox], [role=combobox], button[aria-haspopup=listbox]";
+  // (a row of buttons where one stays pressed is one field too: everreal's "Do you have pets?" No | Yes)
+  const CONTROLS = "input, select, textarea, [role=switch], [role=checkbox], [role=combobox], button[aria-haspopup=listbox], " +
+                   "[role=group]:has(> button[aria-pressed])";
   // The form's send button ("Abschicken in 5 s" while ImmoScout24 makes you wait), and its name.
-  const SUBMIT = /^(abschicken|absenden|senden|nachricht senden|(kontakt)?anfrage (senden|versenden|absenden)|bewerbung (senden|versenden|absenden)|kontaktieren|send|send (message|request|enquiry|inquiry|application)|submit)( in \d+ s)?$/i;
+  const SUBMIT = /^(abschicken|absenden|senden|nachricht senden|(kontakt)?anfrage (senden|versenden|absenden)|bewerbung (senden|versenden|absenden)|kontaktieren|send|send (message|request|enquiry|inquiry|application)|submit|(kurze )?anfrage (senden|absenden|abschicken)( stattdessen)?|(submit|send) (a |an )?(short )?(inquiry|enquiry)( instead)?)( in \d+ s)?$/i;
   const sendName = (b) => (textOf(b) || b?.value || "Abschicken").replace(/ in \d+ s$/i, "");
   // What the sites say once a message is sent (in German, then in English).
   const sentTexts = () => textOf(document.body).match(new RegExp(
@@ -116,20 +130,22 @@
   // apply.toml has them), Immowelt's and ImmoScout24's English ones, as the sites' own texts have them.
   const SAME = [
     ["Anrede", "Salutation"], ["Herr", "Mr."], ["Frau", "Ms."], ["Divers", "Neutral", "Diverse"],
-    ["Vorname", "First name"], ["Nachname", "Last name"], ["E-Mail", "E-Mail-Adresse", "Email"], ["Telefonnummer", "Telefon", "Phone number"],
+    ["Vorname", "First name"], ["Nachname", "Last name"], ["E-Mail", "E-Mail-Adresse", "Email"],
+    ["Telefonnummer", "Telefon", "Phone number", "Cell phone number", "Mobile phone number"],
     ["Straße", "Street"], ["Hausnummer", "Nr.", "House number"], ["Postleitzahl", "PLZ", "Postal code"], ["Ort", "City"],
-    ["Einzugstermin", "Gewünschtes Einzugsdatum", "Move-in date"],
+    ["Einzugstermin", "Gewünschtes Einzugsdatum", "Move-in date", "Desired move-in date"],
     ["ab sofort", "So bald wie möglich", "From now on"], ["flexibel", "Ich bin flexibel", "Flexible"],
     ["Haushaltsgröße", "Haushaltstyp", "Household size"], ["Einpersonenhaushalt", "Single-person household"],
     ["Zwei Erwachsene", "Two adults"], ["Familie", "Family"], ["Wohngemeinschaft", "Shared flat"],
-    ["Erwachsene", "Adults"], ["Kinder", "Davon Kinder", "Children"], ["Haustiere", "Pets"],
+    ["Erwachsene", "Adults"], ["Kinder", "Davon Kinder", "Children"], ["Haustiere", "Pets", "Do you have pets?"],
+    ["Anzahl der einziehenden Personen", "Number of people in household", "Total number of people moving in"],
     ["Beschäftigungsart", "Beschäftigungsstatus", "Employment type"],
     ["Angestellte:r", "Angestellte(r)", "Employee"], ["Arbeiter:in", "Arbeite(r)", "Worker"],
     ["Selbstständige:r", "Selbstständige(r)", "Self-employed"], ["Beamter:Beamtin", "Beamte(r)", "Civil servant"],
     ["Auszubildende:r", "Auszubildende(r)", "Trainee"], ["Student:in", "Studierende(r)", "Student"],
     ["Arbeitssuchende:r", "Arbeitssuchende(r)", "Job seeker"], ["Rentner:in", "Rentner(in)", "Retired"],
     ["Befristet", "Fixed-term"], ["Unbefristet", "Permanent"],
-    ["Monatliches netto Haushaltseinkommen", "Haushalts-Nettoeinkommen", "Monthly net household income"],
+    ["Monatliches netto Haushaltseinkommen", "Haushalts-Nettoeinkommen", "Monthly net household income", "Net monthly income"],
     ["Bewerbungsunterlagen", "Application documents"], ["Vorhanden", "Available"], ["Nicht vorhanden", "Not available"],
     ["Nutzung für gewerbliche Zwecke", "Use for commercial purposes"],
     ["Mietrückstände in den letzten 5 Jahren", "Rent arrears in the last 5 years"],
@@ -278,12 +294,30 @@
     return form;
   };
   // "ab sofort" in a field that wants a date (Wohnungshelden's "Ab wann können Sie die Wohnung anmieten?",
-  // TT.MM.JJJJ): today's.
+  // TT.MM.JJJJ; everreal's "Desired move-in date", MM/DD/YYYY): today's.
+  const DATE_MASK = /^((tt|dd)\.mm\.(jjjj|yyyy)|mm\/dd\/yyyy|dd\/mm\/yyyy)$/i;
   const asDate = (el, want) => {
     if (!/^(ab )?sofort$/i.test(String(want))) return want;
     const d = new Date(), two = (n) => String(n).padStart(2, "0");
-    if (el.type === "date") return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-    return /^(tt|dd)\.mm\.(jjjj|yyyy)$/i.test(el.placeholder || "") ? `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}` : want;
+    const [day, month, year] = [two(d.getDate()), two(d.getMonth() + 1), d.getFullYear()];
+    if (el.type === "date") return `${year}-${month}-${day}`;
+    const mask = (el.placeholder || "").toLowerCase();
+    return mask === "mm/dd/yyyy" ? `${month}/${day}/${year}` : mask === "dd/mm/yyyy" ? `${day}/${month}/${year}`
+         : DATE_MASK.test(mask) ? `${day}.${month}.${year}` : want;
+  };
+  // A date field that keeps day, month and year apart as you type (MUI's, on everreal) takes a whole date only
+  // pasted in, over all of it.
+  const paste = async (el, text) => {
+    el.focus();
+    await sleep(50);
+    el.select();
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    try { event.clipboardData?.setData("text/plain", text); } catch {}  // Firefox gives the event an empty one of its own
+    el.dispatchEvent(event);
+    await sleep(100);
+    el.blur();
   };
   // Goes there, telling the page there what to do (the same as here) and which ad it's for.
   const goTo = (href, how) => {
@@ -302,7 +336,9 @@
   };
   const isOn = (el) => el.matches("input") ? el.checked : el.getAttribute("aria-checked") === "true" ||
                                                           !!el.querySelector("input:checked");
-  const valueOf = (el) => el.matches("input[type=checkbox], input[type=radio], [role=switch], [role=checkbox]") ? isOn(el)
+  const toggles = (el) => el.matches("[role=group]");  // (CONTROLS' row of buttons)
+  const valueOf = (el) => toggles(el) ? textOf(el.querySelector(":scope > button[aria-pressed=true]"))
+    : el.matches("input[type=checkbox], input[type=radio], [role=switch], [role=checkbox]") ? isOn(el)
     : el.tagName === "SELECT" ? (el.value === "" ? "" : el.selectedOptions[0]?.text.trim() ?? "")
     : el.matches("input, textarea") ? el.value : textOf(el);
   // Whether the field shows what it was given. Phone numbers and amounts go by their digits: a phone
@@ -418,7 +454,12 @@
           continue;
         }
         let why = "", expect = want;  // what the field should show then: for a dropdown, the option picked
-        if (el.matches("input[type=checkbox], [role=switch], [role=checkbox]")) {
+        if (toggles(el)) {
+          const opts = [...el.querySelectorAll(":scope > button")];
+          const opt = pick(opts, want, textOf);
+          if (opt) { expect = textOf(opt); if (opt.getAttribute("aria-pressed") !== "true") opt.click(); }
+          else why = `no option “${want}” (it has ${opts.map(textOf).join(", ")})`;
+        } else if (el.matches("input[type=checkbox], [role=switch], [role=checkbox]")) {
           if (isOn(el) !== !!want) el.click();
         } else if (el.tagName === "SELECT") {
           const opts = [...el.options];
@@ -426,15 +467,24 @@
           if (opt) { put(el, opt.value); expect = opt.text.trim(); }
           else why = `no option “${want}” (it has ${opts.map((o) => o.text.trim()).filter(Boolean).join(", ")})`;
         } else if (!native(el)) {  // a dropdown of its own making: open it, pick the option
-          el.click();
+          // (unless it shows that one already: everreal's Salutation, from your last inquiry)
+          if (alike(want).some((w) => w && norm(valueOf(el)) === w)) { filled.push(labels.get(el)); continue; }
+          // Its innermost part opens it, some on the press of the mouse button (MUI's, on everreal).
+          const target = [...el.querySelectorAll("[role=combobox], [aria-haspopup=listbox]")].pop() || el;
+          const open = () => {
+            target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+            target.click();
+          };
+          open();
           await sleep(400);
           const opts = [...document.querySelectorAll("[role=option]")].filter(shown);
           const opt = pick(opts, want, textOf);
           if (opt) { expect = textOf(opt); opt.click(); }
-          else { why = `no option “${want}” (it has ${opts.map(textOf).filter(Boolean).join(", ")})`; el.click(); }
+          else { why = `no option “${want}” (it has ${opts.map(textOf).filter(Boolean).join(", ")})`; open(); }
         } else {
           expect = asDate(el, want);
           put(el, String(expect));
+          if (DATE_MASK.test(el.placeholder || "") && !same(valueOf(el), expect)) await paste(el, String(expect));
         }
         await sleep(60);
         // (a dropdown's button can show an arrow or the like next to the option)
@@ -469,12 +519,14 @@
       return !empty(el) && !/^(bitte\b|auswählen|wählen|please\b|select\b|choose\b|-+$|–$|—$)/i.test(textOf(el)) &&
              !el.querySelector("[data-placeholder]");
     };
-    const missing = [...new Set(controls.filter((el) => required(el) && !used.has(el) && shown(el) &&
+    // (a field inside one that's answered, or around it, is that one: everreal's Salutation is two, one in the other)
+    const answered = (el) => [...used].some((u) => u === el || u.contains(el) || el.contains(u));
+    const missing = [...new Set(controls.filter((el) => required(el) && !answered(el) && shown(el) &&
                                                       (dropdown(el) ? !picked(el) : empty(el)))
                                         .map((el) => labels.get(el)))];
     // Dropdowns the site set by itself that apply.toml doesn't mention: its pick would go out unseen (as
     // ImmoScout24's "Bewerbungsunterlagen: Nicht vorhanden" did), so they hold up sending too.
-    const preset = [...new Map(controls.filter((el) => dropdown(el) && !used.has(el) && shown(el) && picked(el))
+    const preset = [...new Map(controls.filter((el) => dropdown(el) && !answered(el) && shown(el) && picked(el))
                                        .map((el) => [labels.get(el), String(valueOf(el))])).entries()]
       .filter(([label]) => !missing.includes(label));
     const loggedOut = !loggedIn && (SITE.login || !email.value);
@@ -789,6 +841,15 @@
     const how = job?.how && (!adId() || job.site !== SITE.source || job.ad === adId()) && job.how;
     if (!how) return;
     history.replaceState(history.state, "", location.href.replace(/#homefind=.*$/, ""));
+    if (SITE === EVERREAL && !SITE.form.test(location.pathname)) {  // its sign-in, on the way to the form
+      const note = "Sign in to everreal here (with the code they e-mail you, in this tab), and the form gets filled in then.";
+      say(note, "wait");
+      tell("ready", note);
+      // `how` stays for the form, which this tab goes on to (kept in sessionStorage, should the page reload)
+      for (let i = 0; i < 1200 && !SITE.form.test(location.pathname); i++) await sleep(500);
+      if (!SITE.form.test(location.pathname)) return;
+      say("");
+    }
     const there = () => messageBox() || bareForm() || opener() || formPage();
     for (let i = 0; i < 40 && !there(); i++) await sleep(250);  // the page may still be drawing it
     if (!there() && botCheck()) {  // `how` stays for the ad, which comes once you've passed it

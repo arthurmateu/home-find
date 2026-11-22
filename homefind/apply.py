@@ -136,9 +136,13 @@ def userscript(cfg: dict, store: Store) -> str:
 
 def key_of(store: Store, site: str, ad: str, key: str | None = None) -> str | None:
     """The listing an ad page is for: the `key` homefind put in the link it opened, else from the site and
-    the ad in the page's address (FORMS; the userscript decodes it, so %2F is / on both sides)."""
+    the ad in the page's address (FORMS; the userscript decodes it, so %2F is / on both sides). An everreal
+    form (one a landlord's mail asked you to fill in) is for the listing of theirs in its address, which is
+    in the link that mail had (replies.action_of)."""
     if key and key.partition(":")[0] in FORMS and store.row(key):
         return key
+    if site == "everreal" and re.fullmatch(r"[\w-]{8,}", ad or ""):
+        return store.key_for_action(f"%everreal.co/%/public/apply/{ad}/%")
     pattern = FORMS.get(site)
     if not pattern or not ad:
         return None

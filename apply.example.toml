@@ -62,3 +62,8 @@ Besichtigungstermin für diese Wohnung vereinbaren."""
 "Ja, ich habe die Hinweise zum WBS zur Kenntnis genommen" = true
 "Ja, ich habe den Hinweis zum Haushaltsnettoeinkommen zur Kenntnis genommen" = true
 "Ja, ich habe den Hinweis zur Bonitätsauskunft zur Kenntnis genommen" = true
+# everreal's form, which Adler, core and others send you once you've applied: two statements it
+# requires, that your details are complete and true and that you can pay the deposit, rent and costs.
+# Its "Do you have pets?", "City", "Cell phone number", ... come from the fields above.
+"Truthfulness confirmation" = true
+"Obligation confirmation" = true
