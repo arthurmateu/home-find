@@ -313,7 +313,8 @@ main { padding-top: 18px; padding-bottom: 80px; }
              cursor: crosshair; touch-action: manipulation; }
 .avoid-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .avoid-street { fill: none; stroke: var(--pill-blue); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
-.avoid-buffer { fill: none; stroke: rgba(229, 72, 77, .2); stroke-linecap: round; stroke-linejoin: round; }
+.avoid-buffer { opacity: .2; }
+.avoid-buffer path { fill: none; stroke: #e5484d; stroke-linecap: round; stroke-linejoin: round; }
 .avoid-ring { fill: rgba(229, 72, 77, .14); stroke: #e5484d; stroke-width: 2; stroke-dasharray: 6 4; }
 .avoid-run { fill: none; stroke: #e5484d; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 .avoid-mid { fill: #e5484d; stroke: #fff; stroke-width: 3; }
@@ -1817,7 +1818,8 @@ function avoidMap(e, w, h) {
   const [mx, my] = xy(mid), side = (2 * AVOID.side / mPerPx).toFixed(1);
   const svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(e.street)}: the stretch avoided in red">` +
     (ring ? `<circle class="avoid-ring" cx="${mx}" cy="${my}" r="${(((e.metres || 300) + AVOID.side) / mPerPx).toFixed(1)}"/>` : "") +
-    runs.map((r) => `<path class="avoid-buffer" d="${r.length > 1 ? path(r) : `M${xy(r[0])}L${xy(r[0])}`}" stroke-width="${side}"/>`).join("") +
+    // the SIDE metres either side, as one shade: a street in many parts would stack its overlaps darker
+    `<g class="avoid-buffer">${runs.map((r) => `<path d="${r.length > 1 ? path(r) : `M${xy(r[0])}L${xy(r[0])}`}" stroke-width="${side}"/>`).join("")}</g>` +
     lines.map((l) => `<path class="avoid-street" d="${path(l)}"/>`).join("") +
     runs.map((r) => `<path class="avoid-run" d="${r.length > 1 ? path(r) : `M${xy(r[0])}L${xy(r[0])}`}"/>`).join("") +
     `<circle class="avoid-mid" cx="${mx}" cy="${my}" r="7"/>${flats}</svg>`;
