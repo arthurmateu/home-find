@@ -234,7 +234,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   quicker (as on the card), sliding to none from 40 minutes, so one place can count for more than another;
   until BVG's planner has answered for a flat, its walk counts; minus scam signs, Ablöse, an estimated warm rent,
   no fitted kitchen 5 (on ImmoScout24 and Kleinanzeigen, an ad without the box ticked; elsewhere one that says so,
-  "ohne Einbauküche"; not when the text names a stove and a sink, a Küchenzeile, ...), semi-basement. ImmoScout Plus-only listings aren't
+  "ohne Einbauküche"; not when the text names a stove and a sink, a Küchenzeile, ...), semi-basement, a rent that goes up by itself
+  every year 3 (Staffelmiete, Indexmiete, "erhöht sich jährlich um 2,5 %"). ImmoScout Plus-only listings aren't
   marked down (you're a member). Tune it in `homefind/rating.py`. Push
   notifications start with the score.
   What's within walking distance needs the flat's house: ImmoScout24's pin

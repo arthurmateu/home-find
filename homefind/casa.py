@@ -71,6 +71,9 @@ SAID = [
     (r"faces the courtyard", "Virado para o pátio"),
     (r"semi-basement", "Souterrain"),
     (r"no kitchen", "Sem Einbauküche"),
+    (r"rent \+([\d.]+) % a year", r"Aluguel sobe \1% por ano"),
+    (r"Staffelmiete", "Staffelmiete: o aluguel sobe todo ano"),
+    (r"Indexmiete", "Indexmiete: o aluguel sobe com a inflação"),
     (r"too residential\?", "Talvez bem residencial"),
     (r"too residential", "Região bem residencial"),
     # the notes

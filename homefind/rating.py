@@ -19,7 +19,8 @@ Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; stre
          public transport, whichever is quicker, down to none from 40 min ([bonus] daily, in config.local.toml;
          none for one with score = false; one with boost = true also takes a flat in the orange
          a tier up within 20 min, see boost),
-         minus: scam signs (8 per point), Ablöse, estimated rent, no fitted kitchen 5, semi-basement.
+         minus: scam signs (8 per point), Ablöse, estimated rent, no fitted kitchen 5, semi-basement,
+         a rent that goes up by itself every year 3 (Staffelmiete, Indexmiete, "+2,5 % jährlich").
 IS24 Plus-only listings aren't marked down: you're a Plus member.
 Notes, worth no points: too residential (see residential), Altbau.
 """
@@ -62,6 +63,14 @@ DEAL = 10                # a good deal: the rent well below that. You'd keep it 
 DEAL_BELOW = (0.10, 0.40)  # its points: none up to 10 % below, all from 40 % below
 DEAL_CHIP = 0.25         # from this far below, "good deal" under Pros
 ALTBAU = r"altbau|dielenboden|dielen\b"  # a heads-up, not a feature: a note under Cons, no points
+# The rent goes up by itself every year: a Staffelmiete (steps set in the lease), an Indexmiete (with inflation),
+# or "die Nettokaltmiete erhöht sich jährlich um 2,5 %". On a long lease that adds up: a Con, worth RENT_RISE.
+RENT_RISE = 3
+RENT_RISE_TEXT = re.compile(
+    r"(?P<staffel>staffelmiet\w*|mietstaffel\w*)|(?P<index>indexmiet\w*|index-miet\w*|indexiert\w*)"
+    r"|(miete|kaltmiete|nettokaltmiete|grundmiete)\s+(erhöht|steigt)\s+sich\s+(jährlich|jedes jahr|pro jahr|alle 12 monate)"
+    r"\s+um\s+(?P<pct>\d+(?:[.,]\d+)?)\s*(%|prozent)"
+    r"|jährliche\w*\s+(miet)?erhöhung\w*\s+(der (netto)?kaltmiete\s+)?(um|von)\s+(?P<pct2>\d+(?:[.,]\d+)?)\s*(%|prozent)", re.I)
 UPPER_FLOOR = 3  # not on the ground floor
 OLD_AREA = 5     # [bonus] old_area: a postcode you were after before
 BIG_STREET = 4   # [bonus] streets
@@ -183,6 +192,21 @@ def quiet_side(listing: Listing) -> str | None:
     if building and building.group(1).lower() != "vorderhaus":
         return f"{building.group(1).capitalize()}: the quiet side"
     return "faces the courtyard" if COURTYARD.search(text) else None
+
+
+def rent_rise(text: str) -> Part | None:
+    """A Con when the rent goes up by itself every year (see RENT_RISE_TEXT); not "keine Staffelmiete"."""
+    for m in RENT_RISE_TEXT.finditer(text):
+        if re.search(r"(kein\w*|ohne|nicht)\s+(\w+\s+)?$", text[max(0, m.start() - 20): m.start()], re.I):
+            continue
+        pct = m.group("pct") or m.group("pct2")
+        if pct:
+            pct = pct.replace(",", ".")
+            return Part(-RENT_RISE, f"the rent goes up {pct} % every year, says the ad", f"rent +{pct} % a year")
+        if m.group("staffel"):
+            return Part(-RENT_RISE, "Staffelmiete: the rent goes up in steps set in the lease", "Staffelmiete")
+        return Part(-RENT_RISE, "Indexmiete: the rent follows inflation, so it goes up most years", "Indexmiete")
+    return None
 
 
 def _ago(hours: float) -> str:
@@ -406,6 +430,9 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         parts.append((-NO_KITCHEN, "no fitted kitchen: you'd have to buy and fit one", "no kitchen"))
     if _has(r"souterrain|tiefparterre|kellerwohnung", text) or (floor or 0) < 0:
         parts.append((-5, "semi-basement (Souterrain)", "semi-basement"))
+    rise = rent_rise(text)
+    if rise:
+        parts.append(rise)
 
     score = max(0, round(sum(p[0] for p in parts)))  # no ceiling: the points under a score add up, and the best stay in order
     return score, [q for q in (Part(*p) for p in parts) if q.points or q.chip or q.label.startswith(("posted", "first seen"))]
