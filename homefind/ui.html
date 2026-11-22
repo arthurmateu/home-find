@@ -1810,7 +1810,9 @@ function avoidMap(e, w, h) {
   for (let tx = Math.floor(ox / TILE); tx <= Math.floor((ox + w) / TILE); tx++)
     for (let ty = Math.floor(oy / TILE); ty <= Math.floor((oy + h) / TILE); ty++)
       tiles += `<img class="tile" alt="" referrerpolicy="origin" src="${tileSrc(z, tx, ty)}" style="left:${Math.round(tx * TILE - ox)}px;top:${Math.round(ty * TILE - oy)}px">`;
-  const flats = avoidHits(e).filter((l) => l.geo && l.geo.precision !== "area").map((l) => {  // not a postcode's middle const [x, y] = xy([l.geo.lat, l.geo.lon]);
+  // white dots: the flats in it, where they are (not a postcode's middle)
+  const flats = avoidHits(e).filter((l) => l.geo && l.geo.precision !== "area").map((l) => {
+    const [x, y] = xy([l.geo.lat, l.geo.lon]);
     return `<circle class="avoid-flat" cx="${x}" cy="${y}" r="6"><title>${esc(l.headline)}: ${esc(l.title || "")}</title></circle>`; }).join("");
   const [mx, my] = xy(mid), side = (2 * AVOID.side / mPerPx).toFixed(1);
   const svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(e.street)}: the stretch avoided in red">` +
@@ -1961,6 +1963,7 @@ $("avoid-list").addEventListener("click", async (ev) => {
   const map = ev.target.closest("[data-avoid=map]");
   if (!map || ev.target.closest("a") || !e.lines.length) return;
   const f = avoidFrames.get(id), box = map.getBoundingClientRect();
+  if (!f) return;  // its map isn't drawn
   const at = lonLat(f.ox + ev.clientX - box.left, f.oy + ev.clientY - box.top, f.z);
   let best = null, d = Infinity;  // the street's nearest point
   for (const p of e.lines.flatMap(denseLine)) { const m = metresBetween(at, p); if (m < d) [best, d] = [p, m]; }
