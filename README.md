@@ -186,7 +186,8 @@ start (saved halfway through an edit, say) tries again every half minute.
     you in with a one-time link that their next mail cancels ("invalid token"),
     so homefind's buttons go straight to the form or the viewing times instead
     (signed out, everreal asks you to sign in there). A form's to-do goes by
-    itself when their mail says it came through ("Formularbestätigung") or the
+    itself when their mail says it came through ("Formularbestätigung";
+    everreal's "Thank you … for the information you provided") or the
     application moves on, or with **✓ Done** (Undo for a moment after).
     immomio's mail ("Bitte vervollständigen Sie Ihr Profil", for an
     application through ImmoScout24) links to signing up for an Immomio

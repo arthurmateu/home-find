@@ -142,10 +142,13 @@ SAYS = {
         r"\bregister (now|here|for|on|at|with)\b", re.I),
 }
 # ... except where it thanks you for what you've done already (Gewobag's and degewo's "Formularbestätigung":
-# "wir danken Ihnen für das Ausfüllen des Formulars"): that sentence asks for nothing.
+# "wir danken Ihnen für das Ausfüllen des Formulars"; everreal's, for Adler, Core, BEB+: "Vielen Dank für Ihr Interesse
+# an der Immobilie "…" und für die eingereichten Informationen", "… and for the information you provided"): that
+# sentence asks for nothing.
 DONE = re.compile(r"formularbestätigung|(für das|fürs|nach dem) ausfüllen|formular\w*\s+(\S+\s+){0,3}(ausgefüllt|"
                   r"abgeschickt|übermittelt|erhalten|eingegangen)|(ausgefüllt|abgeschickt|übermittelt) haben|"
-                  r"thanks? (you )?for (completing|filling|submitting)", re.I)
+                  r"thanks? (you )?for (completing|filling|submitting)|für\s+die\s+(eingereichten|übermittelten)\s+"
+                  r"(informationen|angaben)|for\s+the\s+information\s+you\s+(have\s+)?(provided|submitted)", re.I)
 # The form a landlord's mail asks you to fill in, where it says (or its button links to): the municipal landlords'
 # (degewo's own, Gewobag's and berlinovo's on wohnungshelden), everreal's (Adler, Core, BEB+), immomio's (Gesobau).
 FORM = re.compile(r"https?://[^\s\"'<>\])]*(/property/application/form/|everreal\.co/app/public/apply/|"
