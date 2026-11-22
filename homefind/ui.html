@@ -1072,18 +1072,24 @@ const TRACK_GROUPS = [
   ["closed", "Closed", ""],
 ];
 const openRows = new Set();  // flats (their keys) opened into their card on the Applied tab
+const HELPED_FORMS = ["everreal", "wohnungshelden", "degewo"];  // formSite's names of the forms the helper fills in
+const todoOpen = (t, label, title) => t.link
+  ? `<a class="btn small on" href="${esc(t.link)}" target="_blank" rel="noopener" data-act="link" title="${esc(title)}">${label} ↗</a>` : "";
 function todoButtons(l, t) {
   const where = t.on === "is24" ? "on ImmoScout24" : "";
-  const open = (label, title) => t.link
-    ? `<a class="btn small on" href="${esc(t.link)}" target="_blank" rel="noopener" data-act="link" title="${esc(title)}">${label} ↗</a>` : "";
+  const open = (label, title) => todoOpen(t, label, title);
   if (t.what === "pick") {
     return `<span class="what">Pick a time for the viewing${t.site ? ` (${esc(t.site)})` : ""}</span>` +
            (t.site ? open("Pick a time", t.link) : open("Open invitation", `The invitation ${where}`.trim())) +
            `<button class="btn small" data-act="booked" title="You've got a time: Viewing booked">Booked</button>`;
   }
   const what = t.what === "form" ? `Fill in their form (${t.site})` : "They asked you for something";
+  // everreal's and Wohnungshelden's forms: the helper in Firefox fills them in, as ✉ Apply's (Autofill on)
+  const helped = t.what === "form" && HELPED_FORMS.includes(t.site) && !data.phone && data.apply?.switches.fill;
+  const form = helped ? { ...t, link: `${t.link.replace(/#.*$/, "")}#homefind=fill&key=${encodeURIComponent(l.key)}` } : t;
   return `<span class="what">${esc(what)}</span>` +
-         (t.what === "form" ? open("Fill in form", t.link) : open("Read it", `Their message ${where}`.trim())) +
+         (t.what === "form" ? todoOpen(form, "Fill in form", helped ? "Opens it in a new tab and fills it in from apply.toml, for you to check and send" : t.link)
+                            : open("Read it", `Their message ${where}`.trim())) +
          `<button class="btn small" data-act="todo-done" data-ids="${esc(t.ids.join(" "))}" title="Done: off your To do">✓ Done</button>`;
 }
 function trow(l) {

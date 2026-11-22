@@ -185,7 +185,14 @@ start (saved halfway through an edit, say) tries again every half minute.
     for, once invited (**Booked** sets Viewing booked). everreal's buttons sign
     you in with a one-time link that their next mail cancels ("invalid token"),
     so homefind's buttons go straight to the form or the viewing times instead
-    (signed out, everreal asks you to sign in there). A form's to-do goes by
+    (signed out, everreal asks you to sign in there). With Autofill on, **Fill in
+    form** on everreal's and Wohnungshelden's forms (degewo's own copy too) opens
+    them for the Firefox helper, which fills them in from apply.toml for you to
+    check and send; on everreal, sign in in that tab (the code they e-mail you)
+    and it carries on. everreal's form asks two statements of you
+    ("Truthfulness confirmation", "Obligation confirmation": true in
+    apply.toml), and the helper sends it with "Submit a short inquiry instead",
+    never everreal's "Apply now" (a rentcard profile). A form's to-do goes by
     itself when their mail says it came through ("Formularbestätigung";
     everreal's "Thank you … for the information you provided") or the
     application moves on, or with **✓ Done** (Undo for a moment after).
