@@ -603,6 +603,59 @@
     }
   }
 
+  // ---- a bot check in place of the ad (botCheck), e.g. a grid of pictures ("select all hats"): how it's built goes
+  // to homefind (data/botwall-last.json), each time it changes while it's up, so it can be relayed to the flat's card
+  // like the security check. Only its structure: elements, frames, pictures' addresses (data: ones cut short), texts.
+  function describeWall() {
+    const items = [], hosts = [];
+    const cut = (s, n) => (s = String(s ?? "")).length > n ? s.slice(0, n) + "…" : s;
+    const walk = (root, depth, where) => {
+      for (const el of root.children || []) {
+        if (items.length >= 700) return;
+        const tag = el.tagName.toLowerCase();
+        if (tag === "style" || tag === "noscript" || el === box?.host) continue;
+        const r = el.getBoundingClientRect();
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
+        const it = { d: depth, tag };
+        if (where) it.in = where;
+        for (const a of ["id", "class", "role", "aria-label", "title", "alt", "type", "name", "src", "href", "style"]) {
+          const v = el.getAttribute(a);
+          if (v) it[a] = cut(v, a === "style" ? 160 : 120);
+        }
+        if (r.width || r.height) it.box = [r.x, r.y, r.width, r.height].map(Math.round);
+        else if (tag !== "script" && tag !== "link" && tag !== "meta") continue;  // out of sight (and its insides)
+        if (own) it.text = cut(own, 160);
+        if (tag === "img") it.natural = [el.naturalWidth, el.naturalHeight];
+        if (tag === "canvas") it.natural = [el.width, el.height];
+        if (tag === "iframe") { try { it.reach = !!el.contentDocument; } catch { it.reach = false; } }
+        const bg = r.width && getComputedStyle(el).backgroundImage;
+        if (bg && bg !== "none") it.bg = cut(bg, 120);
+        const shadow = el.shadowRoot || el.openOrClosedShadowRoot;  // the latter: Firefox, for extensions only
+        if (shadow) it.shadow = el.shadowRoot ? "open" : "closed";
+        items.push(it);
+        if (shadow) { hosts.push(tag); walk(shadow, depth + 1, `${tag}#shadow`); }
+        walk(el, depth + 1, where);
+      }
+    };
+    walk(document.documentElement, 0, "");
+    return { title: document.title, lang: document.documentElement.lang, size: [innerWidth, innerHeight],
+             text: cut(textOf(document.body), 1500), shadowHosts: hosts, items };
+  }
+  function watchWall(there) {
+    let last = "", sent = 0;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (there() || !botCheck() || sent >= 8 || Date.now() - started > 10 * 60 * 1000) return clearInterval(timer);
+      let wall;
+      try { wall = describeWall(); } catch (e) { wall = { error: String(e) }; }
+      const sig = JSON.stringify(wall.items?.map((it) => [it.tag, it.class, it.src, it.text, it.bg]) ?? wall);
+      if (sig === last) return;
+      last = sig;
+      sent++;
+      report("wall", { url: location.href, wall });
+    }, 3000);
+  }
+
   // ---- the form was sent (by you, or by `run`): it went through once the site says so, or the form
   // closes without complaining (and stays closed). A security check in its place (securityCheck) waits for an
   // answer, for as long as it's up (see relayCheck). Ads homefind sent by itself close their tab as soon as the
@@ -741,6 +794,7 @@
     if (!there() && botCheck()) {  // `how` stays for the ad, which comes once you've passed it
       const note = `${SITE.name} wants to know you're not a robot: pass its check in Firefox, and the form gets filled in then.`;
       say(note, "wait");
+      watchWall(there);
       return tell("ready", note);
     }
     job.how = null;  // once: a reload doesn't send it again

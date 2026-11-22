@@ -241,6 +241,9 @@ class Applier:
         if body["step"] == "form":
             self._keep(key or f"{site}:{ad}", body)
             return key
+        if body["step"] == "wall":
+            self._keep_wall(key or f"{site}:{ad}", body)
+            return key
         if not key:
             return None
         row = store.row(key)
@@ -323,3 +326,21 @@ class Applier:
                                         encoding="utf-8")
         except OSError:
             pass
+
+    def _keep_wall(self, key: str, body: dict) -> None:
+        """How a site's bot check in place of an ad was built (its picture puzzles: which elements, frames and
+        pictures), the last few times one came up, in data/botwall-last.json: to relay them to your card later."""
+        path = self.report_path.with_name("botwall-last.json")
+        try:
+            kept = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        except (OSError, ValueError):
+            kept = []
+        wall = body.get("wall")
+        if not isinstance(wall, dict) or len(json.dumps(wall)) > 400_000:
+            return
+        kept = [*(kept if isinstance(kept, list) else [])[-7:], {"key": key, "url": body.get("url"), "at": stamp(), **wall}]
+        try:
+            path.write_text(json.dumps(kept, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+        log.info("apply %s: kept how its bot check is built (data/botwall-last.json)", key)
