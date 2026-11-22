@@ -89,6 +89,8 @@ FLOOR_TEXT = re.compile(
     r"|\b(?P<en>\d{1,2})(?:st|nd|rd|th) floor"
     r"|\b(?P<top>dachgeschoss\w*|dg\b|penthouse|top floor|unterm dach)", re.I)
 GROUND_FLAT = re.compile(r"erdgeschosswohnung|\beg-wohnung|hochparterre|ground[- ]floor (flat|apartment)", re.I)
+# In the title, it's about the flat: "2 Zimmer HP-Wohnung" (Hochparterre), whatever the portal's floor says
+GROUND_TITLE = re.compile(r"\bhp\b|hochparterre|erdgeschoss|\beg\b|ground floor", re.I)
 GROUND_TEXT = re.compile(r"erdgeschoss|\bparterre\b|ground floor|\bim eg\b", re.I)
 UPPER_TYPES = re.compile(r"roof|penthouse|dach", re.I)        # the portal's flat type
 GROUND_TYPES = re.compile(r"ground|erdgeschoss|parterre", re.I)
@@ -142,6 +144,8 @@ def storey(listing: Listing) -> tuple[int | None, str]:
     ground floor, anyway."""
     sig = listing.signals
     floor, floors = sig.get("floor"), sig.get("floors")
+    if GROUND_TITLE.search(listing.title or ""):  # the landlord's own words beat a form field filled in wrong
+        return 0, "ground floor (says the title)"
     if isinstance(floor, int):
         if floor <= 0:
             return floor, "ground floor" if floor == 0 else "semi-basement"

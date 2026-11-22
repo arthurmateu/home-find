@@ -221,7 +221,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   photos / verified or municipal landlord / description 10 · balcony 5,
   kitchen, lift, garden up to 10 · not on the ground floor 3 (the
   floor the portal states, else the one the ad's text names; the points
-  say which) · on the quiet side, says the text (Hinterhaus, Seitenflügel,
+  say which; "HP" or "Hochparterre" in the title beats the portal's floor) · on the quiet side, says the text (Hinterhaus, Seitenflügel,
   Gartenhaus, Quergebäude, or rooms facing the courtyard) 2 · where it is,
   from `[bonus]` in `config.toml`: in the old area (Charlottenburg, Westend, Halensee, Wilmersdorf, the matches until 7 Nov
   2026) 5, on one of the streets you like (Ku'damm, Kantstraße,
