@@ -255,7 +255,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   scam signs marked ⚠ (see Filtering), then what to know before going for it
   (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse (also "a sum of 2000 € for the kitchen"), "warm estimated", with how on
   hover: "700 € cold + ~173 € Nebenkosten (55 € + 2.8 €/m² × 46 m², typically ±40 €)",
-  furnished, no kitchen, semi-basement, too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
+  furnished, no kitchen, semi-basement, a rent that goes up by itself, few details (no
+  house number, five photos or fewer and round figures, all three), too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,
   whichever is quicker, and how far ("20 min by transport (5.4 km)"; in the
   place's own colour, its `pill`; within 20 minutes the time is in bold, and under Pros when it's worth points), and the
