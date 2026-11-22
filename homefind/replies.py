@@ -59,7 +59,7 @@ STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_do
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
-RULES = 6              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+RULES = 7              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads, unless one of them by its ad number alone
 BY_NUMBER = 100        # ... _evidence's points for the ad number
@@ -217,8 +217,10 @@ BOOKED = re.compile(
 RELAY = re.compile(r"hat ihnen eine neue nachricht geschickt|sie haben eine neue nachricht erhalten", re.I)
 RELAY_SAYS = re.compile(r"nachricht geschickt\s*[\"„“]", re.I)  # ... with the message after it, in quotes (autoreply@'s)
 NEAR_DAY = re.compile(rf"({SEE})[^\n]{{0,120}}?{WHEN}|{WHEN}[^\n]{{0,120}}?({SEE})", re.I)
-# A sentence that only says what might happen ("sobald ein Termin feststeht, melden wir uns") says nothing yet.
+# A sentence that only says what might happen ("sobald ein Termin feststeht, melden wir uns"; Immomio's "… und
+# gegebenenfalls einen Besichtigungstermin auswählen") says nothing yet.
 MAYBE = re.compile(r"\b(sobald|falls|wenn|ob|bevor|sofern) (wir|ein|eine|einer|der|die|das|sich|es)\b|"
+                   r"\b(gegebenenfalls|ggf\.)|"
                    r"\bsollten? (wir|sie|es|sich)\b|\bmelden (wir|uns)\b|"
                    r"\bwerden (wir )?(uns|ihnen|dir)\b|in kürze|zeitnah|\b(if|once|as soon as) (we|a|the|it)\b|"
                    r"\bwill (contact|get back)|\bget back to you", re.I)
@@ -227,7 +229,7 @@ AUTOMATIC = re.compile(
     r"eingangsbestätigung)|auto-?reply|eingangsbestätigung|(anfrage|nachricht|bewerbung|e-?mail|interesse)\s+(ist |wurde )?"
     r"(bei uns |gut |erfolgreich )?(eingegangen|erhalten|angekommen)|(haben|habe) (ihre|deine) (\S+ )?(anfrage|nachricht|"
     r"bewerbung|e-?mail) (\S+ )?erhalten|automated (message|reply|e-?mail)|we (have )?received your|do not reply|"
-    r"nicht auf diese (e-?mail|nachricht) antworten|"
+    r"nicht auf diese (e-?mail|nachricht) antworten|antworten sie (bitte )?nicht auf diese (e-?mail|nachricht)|"
     r"(anfrage|bewerbung)\w*\s+(\S+\s+){0,3}(zu )?(prüfen|sichten|bearbeiten)|(prüfen|sichten|bearbeiten)\s+(\S+\s+){0,3}"
     r"(anfrage|bewerbung)|nicht (immer )?allen\s+(\S+\s+)?interessent|um (etwas |noch etwas )?geduld|"
     r"keine (\S+ )?rückmeldung erhalten|nach (kurzer |eingehender )?(sichtung|prüfung) (ihrer|der|deiner)", re.I)
