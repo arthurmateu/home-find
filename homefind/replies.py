@@ -151,7 +151,7 @@ DONE = re.compile(r"formularbestätigung|(für das|fürs|nach dem) ausfüllen|fo
                   r"(informationen|angaben)|for\s+the\s+information\s+you\s+(have\s+)?(provided|submitted)", re.I)
 # The form a landlord's mail asks you to fill in, where it says (or its button links to): the municipal landlords'
 # (degewo's own, Gewobag's and berlinovo's on wohnungshelden), everreal's (Adler, Core, BEB+), immomio's (Gesobau).
-FORM = re.compile(r"https?://[^\s\"'<>\])]*(/property/application/form/|everreal\.co/app/public/apply/|"
+FORM = re.compile(r"https?://[^\s\"'<>\])]*(/property/application/form/|everreal\.co/(app|candidates)/public/apply/|"
                   r"immomio\.(com|de)/(?!(de/)?(kontakt|datenschutz|impressum|agb|privacy))\w)[^\s\"'<>\])]*", re.I)
 
 
@@ -177,9 +177,18 @@ def form_link(text: str | None) -> str | None:
     return found and found.group(0).rstrip(".,;:")
 
 
+# An everreal invitation's own link to its times, where it has one ("TERMIN AUSWÄHLEN": .../schedule/<you>/book).
+EVERREAL_TIMES = re.compile(r"https?://[\w-]+\.everreal\.co/(app|candidates)/public/apply/[\w-]+/schedule/[^\s\"'<>\])]*", re.I)
+
+
 def action_of(k: str, text: str | None) -> str | None:
     """Where to do what a mail asks: the form one asks you to fill in, the times an invitation lets you pick from."""
-    return form_link(text) if k == "asks" else everreal_link(text) if k == "viewing" else None
+    if k == "asks":
+        return form_link(text)
+    if k == "viewing":
+        found = EVERREAL_TIMES.search(text or "")
+        return everreal_link(text) or (found and found.group(0).rstrip(".,;:"))
+    return None
 
 
 # Immomio's mail about an application made on a portal (GESOBAU's, through ImmoScout24: "Bitte vervollständigen Sie
