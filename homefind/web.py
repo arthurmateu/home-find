@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import app, apply, area, geo, keep, messenger, net, phone, replies, update
+from . import app, apply, area, avoid, geo, keep, messenger, net, phone, replies, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -118,7 +118,8 @@ def _state(flat: list[Row]) -> dict:
     return state
 
 
-_area_lock = threading.Lock()  # one pick from the map at a time: each re-checks every flat (see Handler._area)
+_area_lock = threading.Lock()  # one pick from the map at a time: each re-checks every flat (see Handler._area);
+# also one change to the streets to avoid at a time: both are kept in settings.json
 
 _page = {"seen": "", "since": 0.0, "build": ""}  # see build
 _page_lock = threading.Lock()
@@ -188,6 +189,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "size": listing.size_sqm,
             "posted": stamp(posted) if posted else first_seen,
             "geo": place and {k: place[k] for k in ("lat", "lon", "precision", "radius")},  # None until looked up
+            "street": street_of(listing.address),  # with the number when the ad gives it: for "Avoid this street"
             "locality": geo.locality(listing, place),
         })
     return {"listings": listings, "highlight": cfg["run"].get("highlight_sources") or [],
@@ -276,6 +278,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, body, "application/pdf")
         if path == "/api/area":  # the map in ⚙ Settings
             return self._send(200, json.dumps(area.view(self.cfg), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        if path == "/api/avoid":  # the streets to avoid, in ⚙ Settings
+            return self._send(200, json.dumps(avoid.view(self.cfg), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if path in ("/api/listings", "/api/checks"):  # /api/checks: polled every few seconds while a check runs
             data = self._read(listings=path == "/api/listings")
             return self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -346,6 +350,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._status(body)
         if path == "/api/area":
             return self._area(body)
+        if path == "/api/avoid":
+            return self._avoid(body)
         self._send(404, b"not found")
 
     def _changed(self) -> None:
@@ -403,6 +409,33 @@ class Handler(BaseHTTPRequestHandler):
         said = {"total": total, "changed": changed, "forgotten": forgotten,
                 "red": len(self.cfg["area"]["zip_codes"]), "orange": len(self.cfg["area"]["edge_zip_codes"])}
         self._send(200, json.dumps(said).encode(), "application/json; charset=utf-8")
+
+    def _avoid(self, body: dict):
+        """A street to avoid added in ⚙ Settings ({add: {address, why}}), changed ({id, metres, why, lat, lon}, any of
+        them) or taken off ({id, remove: true}). Says the street as kept; the scores follow by themselves."""
+        try:
+            with _area_lock:
+                if isinstance(body.get("add"), dict):
+                    address, why = body["add"].get("address"), body["add"].get("why", "")
+                    if not isinstance(address, str) or not isinstance(why, str):
+                        return self._send(400, b"bad request")
+                    said = avoid.add(self.cfg, address, why)
+                elif not isinstance(body.get("id"), str):
+                    return self._send(400, b"bad request")
+                elif body.get("remove") is True:
+                    said = {"removed": avoid.remove(self.cfg, body["id"])}
+                else:
+                    said = avoid.change(self.cfg, body["id"], {k: body[k] for k in ("metres", "why", "lat", "lon") if k in body})
+        except avoid.Problem as e:
+            return self._send(400, str(e).encode())
+        except Exception as e:  # noqa: BLE001 - Nominatim busy, no network, ...
+            log.warning("streets to avoid: %s", e)
+            return self._send(502, f"Couldn't look it up on OpenStreetMap ({e}). Try again in a minute".encode())
+        if said is None:
+            return self._send(404, b"no such street to avoid")
+        log.info("streets to avoid: %s", body)
+        self._changed()
+        self._send(200, json.dumps(said, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def _reply(self, body: dict):
         """A reply that isn't about the flat whose card it's on ({key, id, dismissed: true}), or is after all (false)."""

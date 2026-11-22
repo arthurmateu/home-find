@@ -127,7 +127,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
   visibility: visible; opacity: 1; transition: opacity .12s .1s, visibility 0s .1s; }
 .map-pop .minimap { box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .minimap { position: relative; flex: none; height: 128px; border-radius: 8px; overflow: hidden; background: var(--chip); border: 1px solid var(--line); }
-.minimap .tile { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; user-select: none; }
+.minimap .tile, .avoid-map .tile { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; user-select: none; }
 .minimap .open { position: absolute; inset: 0; z-index: 1; }
 .minimap .pin { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
                 background: #e5484d; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, .5); pointer-events: none; }
@@ -298,6 +298,33 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .area-info b { color: var(--ink); }
 .area-lists { display: grid; gap: 4px; padding-bottom: 12px; font-size: 13px; }
 .area-lists .swatch { vertical-align: -1px; margin-right: 4px; }
+/* Streets to avoid (see avoid.py): each with its map, the stretch in red. */
+#avoid-info:empty { min-height: 0; margin: 0; }
+.avoid-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.avoid-add input, .avoid-controls input[type="text"] { font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--card); color: var(--ink); min-width: 0; }
+.avoid-add input[name="address"] { flex: 2 1 220px; }
+.avoid-add input[name="why"] { flex: 3 1 220px; }
+.avoid-item { border-top: 1px solid var(--line); padding: 12px 0; }
+.avoid-head { display: flex; gap: 6px 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.avoid-hits { color: var(--muted); font-size: 13px; }
+.avoid-head button { margin-left: auto; }
+.avoid-map { position: relative; height: 280px; border-radius: 8px; overflow: hidden; background: var(--chip); border: 1px solid var(--line);
+             cursor: crosshair; touch-action: manipulation; }
+.avoid-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.avoid-street { fill: none; stroke: var(--pill-blue); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
+.avoid-buffer { fill: none; stroke: rgba(229, 72, 77, .2); stroke-linecap: round; stroke-linejoin: round; }
+.avoid-ring { fill: rgba(229, 72, 77, .14); stroke: #e5484d; stroke-width: 2; stroke-dasharray: 6 4; }
+.avoid-run { fill: none; stroke: #e5484d; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.avoid-mid { fill: #e5484d; stroke: #fff; stroke-width: 3; }
+.avoid-flat { fill: #fff; stroke: #e5484d; stroke-width: 3; }
+.avoid-map .credit { position: absolute; right: 0; bottom: 0; z-index: 2; font-size: 10px; line-height: 1.5; padding: 0 5px;
+                     border-top-left-radius: 4px; background: rgba(255, 255, 255, .75); color: #333; text-decoration: none; }
+@media (prefers-color-scheme: dark) { .avoid-map .credit { background: rgba(0, 0, 0, .6); color: #bbb; } }
+.avoid-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 8px; font-size: 13px; }
+.avoid-controls input[type="range"] { width: min(240px, 50vw); vertical-align: middle; }
+.avoid-controls output { display: inline-block; min-width: 5.5em; font-weight: 600; }
+.avoid-controls input[type="text"] { flex: 1 1 220px; }
 .more { text-align: center; margin-top: 20px; }
 
 .banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; background: var(--accent); color: var(--accent-ink);
@@ -398,6 +425,19 @@ main { padding-top: 18px; padding-bottom: 80px; }
       <p class="area-info" id="area-info" aria-live="polite">Click a neighbourhood to paint it; click it again to clear it.
         With a mouse, drag to paint several.</p>
       <div class="area-lists" id="area-lists"></div>
+    </section>
+    <section class="set-block" aria-labelledby="set-avoid-h" id="set-avoid">
+      <h3 id="set-avoid-h">Streets to avoid</h3>
+      <p class="set-sub">A flat on the red stretch loses 20 points, with a bold chip under Cons, and Full auto only fills its form in.
+        Its house counts when it's within 60 m of the stretch (corner houses too). With only its street known, or the address
+        hidden and the street named in the ad, it's maybe on it: 10 points. Click a map to move the middle along its street.</p>
+      <form class="avoid-add" id="avoid-add">
+        <input name="address" required autocomplete="off" placeholder="Street and house number: Musterstraße 12" aria-label="Street and house number">
+        <input name="why" autocomplete="off" placeholder="Why (optional): uncomfortable at night" aria-label="Why">
+        <button class="btn small on" type="submit">Add</button>
+      </form>
+      <p class="area-info" id="avoid-info" aria-live="polite"></p>
+      <div id="avoid-list"></div>
     </section>
     <section class="set-block" aria-labelledby="set-apply-h">
       <h3 id="set-apply-h">Applying</h3>
@@ -652,18 +692,20 @@ function worldPx(lat, lon, z) {  // Web Mercator, as the tiles use
   const n = TILE * 2 ** z, s = Math.sin(lat * Math.PI / 180);
   return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
 }
+const tileSrc = (z, tx, ty) => data.phone ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
+  : `https://tiles.stadiamaps.com/tiles/${darkMode.matches ? "alidade_smooth_dark" : "alidade_smooth"}/${z}/${tx}/${ty}${devicePixelRatio > 1 ? "@2x" : ""}.png`;
+const tileCredit = () => data.phone
+  ? `<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>`
+  : `<a class="credit" href="https://stadiamaps.com/attribution/" target="_blank" rel="noopener">© Stadia Maps © OpenMapTiles © OpenStreetMap</a>`;
 function miniMap(l) {
   const g = l.geo;
   if (!g) return "";
   const z = g.precision === "area" ? 13 : 14;
   const [px, py] = worldPx(g.lat, g.lon, z);
-  const style = darkMode.matches ? "alidade_smooth_dark" : "alidade_smooth", hd = devicePixelRatio > 1 ? "@2x" : "";
   let tiles = "";
   for (let tx = Math.floor((px - MAP_W / 2) / TILE); tx <= Math.floor((px + MAP_W / 2) / TILE); tx++) {
     for (let ty = Math.floor((py - MAP_H / 2) / TILE); ty <= Math.floor((py + MAP_H / 2) / TILE); ty++) {
-      const src = data.phone ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
-                             : `https://tiles.stadiamaps.com/tiles/${style}/${z}/${tx}/${ty}${hd}.png`;
-      tiles += `<img class="tile" alt="" loading="lazy" referrerpolicy="origin" src="${src}"` +
+      tiles += `<img class="tile" alt="" loading="lazy" referrerpolicy="origin" src="${tileSrc(z, tx, ty)}"` +
                ` style="left:calc(50% + ${Math.round(tx * TILE - px)}px);top:calc(50% + ${Math.round(ty * TILE - py)}px)">`;
     }
   }
@@ -672,9 +714,7 @@ function miniMap(l) {
   const mark = g.precision === "area" ? `<span class="zone" style="width:${2 * r}px;height:${2 * r}px"></span>` : `<span class="pin"></span>`;
   return `<div class="minimap">${tiles}${mark}` +
     `<a class="open" href="https://www.google.com/maps/search/?api=1&amp;query=${g.lat},${g.lon}" target="_blank" rel="noopener" ` +
-    `aria-label="Open the location in Google Maps"></a>` +
-    (data.phone ? `<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>`
-      : `<a class="credit" href="https://stadiamaps.com/attribution/" target="_blank" rel="noopener">© Stadia Maps © OpenMapTiles © OpenStreetMap</a></div>`);
+    `aria-label="Open the location in Google Maps"></a>${tileCredit()}</div>`;
 }
 // The neighbourhood, leading the meta line; its map is only built the first time it's wanted (see fillMap),
 // so tiles load on demand.
@@ -952,6 +992,7 @@ function card(l) {
         <button class="btn${applied ? " on" : ""}" data-act="apply" aria-pressed="${applied}">${applied ? "✓ Applied" : "Mark applied"}</button>
         ${stagePicker(l)}
         ${applied ? "" : `<button class="btn" data-act="hide">${l.status === "hidden" ? "Unhide" : "Hide"}</button>`}
+        ${applied ? `<button class="btn" data-act="avoid" title="Didn't like it there? Add its street to the streets to avoid, in Settings">Avoid street…</button>` : ""}
         ${openLinks(l)}
       </div>
     </div>
@@ -1106,6 +1147,7 @@ function render() {
   $("to-settings").setAttribute("aria-current", settings ? "page" : "false");
   $("toggle-desc").setAttribute("aria-checked", String(state.expandAll));
   if (settings) {
+    loadAvoid();
     loadArea();
     if (AREA.map) AREA.framed ? fitLabels() : frame();
   } else {
@@ -1713,6 +1755,221 @@ function report(r) {
   toast(text);
 }
 
+// ---- streets to avoid, in Settings (see avoid.py): each on its own map, the stretch avoided in red along the street
+// (blue), SIDE metres either side of it shaded. Where its middle is, how far it goes and why save as you change them;
+// a click on the map moves the middle to the nearest point of the street.
+const AVOID = { list: null, side: 60, most: 3000, loading: false, prefill: null };
+const M_PER_DEG = 111320, LON_SCALE = Math.cos(52.5 * Math.PI / 180);  // as nearby.py measures
+const metresBetween = (a, b) => Math.hypot((a[0] - b[0]) * M_PER_DEG, (a[1] - b[1]) * M_PER_DEG * LON_SCALE);
+function denseLine(line) {  // points every 20 m along it, as avoid.stretch has them
+  const out = [];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = [line[i], line[i + 1]], steps = Math.max(1, Math.round(metresBetween(a, b) / 20));
+    for (let k = 0; k < steps; k++) out.push([a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps]);
+  }
+  if (line.length) out.push(line[line.length - 1]);
+  return out;
+}
+const inStretch = (e, p) => !e.metres || metresBetween([e.lat, e.lon], p) <= e.metres;
+const avoidName = (e) => `${e.street}${e.number ? ` ${e.number}` : ""}`;
+const avoidSpan = (e) => e.metres ? `${e.metres} m either side` : "all of it";
+// The flats on the cards it costs points: their chip says the street.
+const avoidHits = (e) => data.listings.filter((l) => l.why.some(([, , c]) => c === `avoid: ${e.street}` || c === `avoid? ${e.street}`));
+function lonLat(px, py, z) {  // worldPx, the other way
+  const n = TILE * 2 ** z;
+  return [Math.atan(Math.sinh(Math.PI * (1 - 2 * py / n))) * 180 / Math.PI, px / n * 360 - 180];
+}
+function avoidMap(e, w, h) {
+  const lines = e.lines.map(denseLine), mid = [e.lat, e.lon];
+  const runs = lines.flatMap((pts) => {  // the stretch: each part of the street that's in it, as a line of its own
+    const out = [];
+    let run = [];
+    for (const p of pts) {
+      if (inStretch(e, p)) run.push(p);
+      else if (run.length) { out.push(run); run = []; }
+    }
+    if (run.length) out.push(run);
+    return out;
+  });
+  // Framed on the stretch and the street round it (or a circle, when where the street runs isn't known)
+  const pad = (AVOID.side + 60) / M_PER_DEG, ring = !e.lines.length;
+  const shown = ring ? [mid] : runs.flat().length ? runs.flat() : lines.flat();
+  const reach = ring ? (e.metres || 300) / M_PER_DEG : 0;
+  let [s, n, wst, est] = [Math.min(...shown.map((p) => p[0])) - pad - reach, Math.max(...shown.map((p) => p[0])) + pad + reach,
+                          Math.min(...shown.map((p) => p[1])) - (pad + reach) / LON_SCALE, Math.max(...shown.map((p) => p[1])) + (pad + reach) / LON_SCALE];
+  let z = 17;
+  for (; z > 11; z--) {
+    const [x0, y0] = worldPx(n, wst, z), [x1, y1] = worldPx(s, est, z);
+    if (x1 - x0 <= w - 24 && y1 - y0 <= h - 24) break;
+  }
+  const [cx, cy] = worldPx((s + n) / 2, (wst + est) / 2, z), ox = cx - w / 2, oy = cy - h / 2;
+  const xy = ([lat, lon]) => { const [x, y] = worldPx(lat, lon, z); return [(x - ox).toFixed(1), (y - oy).toFixed(1)]; };
+  const path = (pts) => pts.length > 1 ? `M${pts.map((p) => xy(p).join(",")).join("L")}` : "";
+  const mPerPx = 156543.03 * Math.cos(e.lat * Math.PI / 180) / 2 ** z;
+  let tiles = "";
+  for (let tx = Math.floor(ox / TILE); tx <= Math.floor((ox + w) / TILE); tx++)
+    for (let ty = Math.floor(oy / TILE); ty <= Math.floor((oy + h) / TILE); ty++)
+      tiles += `<img class="tile" alt="" referrerpolicy="origin" src="${tileSrc(z, tx, ty)}" style="left:${Math.round(tx * TILE - ox)}px;top:${Math.round(ty * TILE - oy)}px">`;
+  const flats = avoidHits(e).filter((l) => l.geo && l.geo.precision !== "area").map((l) => {  // not a postcode's middle const [x, y] = xy([l.geo.lat, l.geo.lon]);
+    return `<circle class="avoid-flat" cx="${x}" cy="${y}" r="6"><title>${esc(l.headline)}: ${esc(l.title || "")}</title></circle>`; }).join("");
+  const [mx, my] = xy(mid), side = (2 * AVOID.side / mPerPx).toFixed(1);
+  const svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(e.street)}: the stretch avoided in red">` +
+    (ring ? `<circle class="avoid-ring" cx="${mx}" cy="${my}" r="${(((e.metres || 300) + AVOID.side) / mPerPx).toFixed(1)}"/>` : "") +
+    runs.map((r) => `<path class="avoid-buffer" d="${r.length > 1 ? path(r) : `M${xy(r[0])}L${xy(r[0])}`}" stroke-width="${side}"/>`).join("") +
+    lines.map((l) => `<path class="avoid-street" d="${path(l)}"/>`).join("") +
+    runs.map((r) => `<path class="avoid-run" d="${r.length > 1 ? path(r) : `M${xy(r[0])}L${xy(r[0])}`}"/>`).join("") +
+    `<circle class="avoid-mid" cx="${mx}" cy="${my}" r="7"/>${flats}</svg>`;
+  return { html: tiles + svg + tileCredit(), z, ox, oy };
+}
+const avoidFrames = new Map();  // id -> how its map was drawn ({z, ox, oy}), to turn a click into a place
+function drawAvoidMap(e) {
+  const el = document.querySelector(`.avoid-item[data-id="${CSS.escape(e.id)}"] .avoid-map`);
+  if (!el) return;
+  const w = el.clientWidth || 600, h = el.clientHeight || 280;
+  const { html, ...frame } = avoidMap(e, w, h);
+  el.innerHTML = html;
+  avoidFrames.set(e.id, frame);
+}
+function drawAvoid() {
+  const list = AVOID.list;
+  if (!list) return;
+  const typing = document.activeElement?.closest?.(".avoid-item");  // not under your fingers
+  if (typing) return;
+  $("avoid-list").innerHTML = list.map((e) => {
+    const hits = avoidHits(e), on = hits.filter((l) => l.why.some(([, , c]) => c === `avoid: ${e.street}`)).length, maybe = hits.length - on;
+    const said = [on && `${on} flat${on > 1 ? "s" : ""} on the cards in it (white dots)`, maybe && `${maybe} maybe in it`].filter(Boolean);
+    return `<div class="avoid-item" data-id="${esc(e.id)}">
+      <div class="avoid-head"><b>${esc(avoidName(e))}</b>
+        <span class="avoid-hits">${esc(avoidSpan(e))} · ${esc(said.join(", ") || "no flat on the cards in it")}</span>
+        <button class="btn small" data-avoid="remove">Remove</button></div>
+      <div class="avoid-map" data-avoid="map" title="Click to move the middle here, along the street"></div>
+      <div class="avoid-controls">
+        <label>How far <input type="range" min="50" max="${AVOID.most}" step="50" value="${e.metres || AVOID.most}" data-avoid="metres"
+          ${e.metres ? "" : "disabled"} aria-label="How far up and down the street from the middle, in metres">
+          <output>${e.metres ? `±${e.metres} m` : "all"}</output></label>
+        <label><input type="checkbox" data-avoid="whole"${e.metres ? "" : " checked"}> All of the street</label>
+        <input type="text" data-avoid="why" value="${esc(e.why || "")}" placeholder="Why (optional)" aria-label="Why">
+      </div></div>`;
+  }).join("");
+  list.forEach(drawAvoidMap);
+}
+async function avoidPost(body) {  // the street as kept; the error says what went wrong, in words
+  let r;
+  try {
+    r = await fetch("/api/avoid", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error("Is homefind still running?");
+  }
+  if (!r.ok) throw new Error(r.status === 404 && update ? updating() : await r.text() || `HTTP ${r.status}`);
+  return r.json();
+}
+async function loadAvoid() {
+  if (AVOID.list || AVOID.loading) return avoidPrefill();
+  AVOID.loading = true;
+  try {
+    const r = await fetch("/api/avoid", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 404 ? "this homefind is older than this: it restarts into the update by itself" : "HTTP " + r.status);
+    const a = await r.json();
+    Object.assign(AVOID, { list: a.avoid, side: a.side, most: a.most });
+    $("avoid-info").textContent = a.avoid.length ? "" : "None yet.";
+    drawAvoid();
+  } catch (e) {
+    $("avoid-info").textContent = `Couldn't load them: ${e.message}.`;
+  }
+  AVOID.loading = false;
+  avoidPrefill();
+}
+// "Avoid street…" on a flat you applied to: its street (and number, if the ad gave it) ready to add, in Settings.
+function avoidFrom(l) {
+  AVOID.prefill = { address: l.street || "", why: "" };
+  location.hash = SETTINGS;
+}
+function avoidPrefill() {
+  const p = AVOID.prefill;
+  if (!p || state.tab !== SETTINGS) return;
+  AVOID.prefill = null;
+  const form = $("avoid-add");
+  form.elements.address.value = p.address;
+  form.elements.why.value = p.why;
+  $("avoid-info").textContent = p.address ? "Add the house number if it's missing, and say why, then Add."
+                                           : "The ad didn't say the street: type it in (and the house number, if you know it).";
+  setTimeout(() => { $("set-avoid").scrollIntoView({ block: "start" }); form.elements.address.focus({ preventScroll: true }); }, 50);
+}
+async function avoidChange(id, edits) {
+  const e = AVOID.list.find((x) => x.id === id);
+  try {
+    Object.assign(e, await avoidPost({ id, ...edits }));
+  } catch (err) {
+    toast(`Couldn't save that: ${err.message}`);
+  }
+  drawAvoid();
+  await poll();  // the scores change with it
+  drawAvoid();
+}
+$("avoid-add").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target, button = form.querySelector("button");
+  const address = form.elements.address.value.trim(), why = form.elements.why.value.trim();
+  button.disabled = true;
+  $("avoid-info").textContent = `Looking up ${address} and where its street runs, on OpenStreetMap (that can take a minute)…`;
+  try {
+    const e = await avoidPost({ add: { address, why } });
+    AVOID.list = [...(AVOID.list || []), e];
+    form.reset();
+    $("avoid-info").textContent = `Added ${avoidName(e)}, ${e.metres} m either side. Drag “How far” to change that, or click the map to move it.`;
+    document.activeElement?.blur();
+    await poll();
+    drawAvoid();
+  } catch (err) {
+    $("avoid-info").textContent = err.message;
+  }
+  button.disabled = false;
+});
+$("avoid-list").addEventListener("input", (ev) => {  // How far: the map follows as you drag, it's saved when you let go
+  const el = ev.target, item = el.closest(".avoid-item");
+  if (el.dataset.avoid !== "metres" || !item) return;
+  const e = AVOID.list.find((x) => x.id === item.dataset.id);
+  e.metres = +el.value;
+  el.nextElementSibling.textContent = `±${e.metres} m`;
+  drawAvoidMap(e);
+});
+$("avoid-list").addEventListener("change", (ev) => {
+  const el = ev.target, id = el.closest(".avoid-item")?.dataset.id;
+  if (!id) return;
+  el.blur();
+  if (el.dataset.avoid === "metres") avoidChange(id, { metres: +el.value });
+  else if (el.dataset.avoid === "whole") avoidChange(id, { metres: el.checked ? 0 : 300 });
+  else if (el.dataset.avoid === "why") avoidChange(id, { why: el.value });
+});
+$("avoid-list").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.dataset.avoid === "why") ev.target.blur(); });
+$("avoid-list").addEventListener("click", async (ev) => {
+  const item = ev.target.closest(".avoid-item");
+  if (!item) return;
+  const id = item.dataset.id, e = AVOID.list.find((x) => x.id === id);
+  if (ev.target.closest("[data-avoid=remove]")) {
+    try {
+      await avoidPost({ id, remove: true });
+      AVOID.list = AVOID.list.filter((x) => x.id !== id);
+      $("avoid-info").textContent = AVOID.list.length ? "" : "None yet.";
+      toast(`${avoidName(e)} is no longer avoided.`);
+    } catch (err) {
+      toast(`Couldn't remove it: ${err.message}`);
+    }
+    drawAvoid();
+    return poll();
+  }
+  const map = ev.target.closest("[data-avoid=map]");
+  if (!map || ev.target.closest("a") || !e.lines.length) return;
+  const f = avoidFrames.get(id), box = map.getBoundingClientRect();
+  const at = lonLat(f.ox + ev.clientX - box.left, f.oy + ev.clientY - box.top, f.z);
+  let best = null, d = Infinity;  // the street's nearest point
+  for (const p of e.lines.flatMap(denseLine)) { const m = metresBetween(at, p); if (m < d) [best, d] = [p, m]; }
+  Object.assign(e, { lat: best[0], lon: best[1], number: "" });
+  drawAvoidMap(e);
+  avoidChange(id, { lat: +best[0].toFixed(6), lon: +best[1].toFixed(6) });
+});
+addEventListener("resize", () => { if (state.tab === SETTINGS && AVOID.list) AVOID.list.forEach(drawAvoidMap); });
+
 // ---- live updates: the page keeps itself current while it's open (without jumping, see refresh)
 let stale = false;  // homefind was updated since this page loaded: only a reload gets the new page
 // An out-of-date page reloads itself (once homefind runs the update too, see poll) when you aren't using it:
@@ -2003,6 +2260,7 @@ $("grid").addEventListener("click", (e) => {
   }
   else if (act === "hide") setStatus(l.key, l.status !== "hidden" ? "hidden" : wasApplied(l) ? "applied" : null, l.applied_at);
   else if (act === "sites") showSites(openSites === l.key ? null : l.key);
+  else if (act === "avoid") avoidFrom(l);
   else if (act === "site") showSites(null);  // the link opens the ad in a new tab
   else if (act === "map") {  // keeps the map up without hovering: for touch screens, and to reach its link with the keyboard
     fillMap(el);

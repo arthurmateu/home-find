@@ -72,6 +72,8 @@ SAID = [
     (r"semi-basement", "Souterrain"),
     (r"no kitchen", "Sem Einbauküche"),
     (r"(A\d+|motorway) (\d+) m$", r"Autobahn a \2 m"),
+    (r"avoid\? ", "Talvez numa rua que prefiro evitar"),  # the street's name stays off the page
+    (r"avoid: ", "Numa rua que prefiro evitar"),
     (r"rent \+([\d.]+) % a year", r"Aluguel sobe \1% por ano"),
     (r"Staffelmiete", "Staffelmiete: o aluguel sobe todo ano"),
     (r"Indexmiete", "Indexmiete: o aluguel sobe com a inflação"),

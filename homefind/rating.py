@@ -15,7 +15,7 @@ Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; stre
          where it is ([bonus] in config.toml): the old area 5 · a street you like 4 ·
          U/S-Bahn within 5 min on foot 4 · bus/tram stop within 2 min 2 ·
          supermarket within 5 min 10 · park or water within 5 min 3 (nearby.py) ·
-         minus a motorway within 100 m 20, 200 m 10, 300 m 5 ·
+         minus a motorway within 100 m 20, 200 m 10, 300 m 5 · on a street you avoid 20, maybe on it 10 (avoid.py) ·
          near a place you go daily: its `points` (9 if not set) up to 15 min door to door, on foot or by
          public transport, whichever is quicker, down to none from 40 min ([bonus] daily, in config.local.toml;
          none for one with score = false; one with boost = true also takes a flat in the orange
@@ -33,7 +33,7 @@ import re
 from datetime import datetime
 from typing import NamedTuple
 
-from . import broadband, nearby, transit
+from . import avoid, broadband, nearby, transit
 from .models import Listing
 from .rules import ABLOESE, Verdict, on_street, street_budget
 from .util import parse_published, street_of
@@ -433,6 +433,9 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         name = f"motorway {ref}".strip()
         parts.append((-next(points for upto, points in MOTORWAY if metres <= upto),
                       f"{name} {_far(metres)} away: noise and fumes, day and night", f"{ref or name} {_far(metres)}"))
+    avoided = avoid.check(cfg, listing, at)  # a stretch of street you avoid, in ⚙ Settings
+    if avoided:
+        parts.append(avoided)
     quiet_area = residential(cfg, at, place)
     if quiet_area:
         parts.append(quiet_area)

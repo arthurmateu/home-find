@@ -6,7 +6,7 @@ import copy
 import tomllib
 from pathlib import Path
 
-from . import area
+from . import area, avoid
 
 DEFAULTS: dict = {
     "search": {
@@ -154,4 +154,5 @@ def load(path: str | Path) -> dict:
         p = Path(cfg[section][k]).expanduser()
         cfg[section][k] = str(p if p.is_absolute() else root / p)
     area.load(cfg)  # the neighbourhoods picked in ⚙ Settings, next to the database
+    avoid.load(cfg)  # ... and the streets to avoid
     return cfg

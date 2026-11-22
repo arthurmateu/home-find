@@ -156,7 +156,17 @@ start (saved halfway through an edit, say) tries again every half minute.
   postcodes it has and what they come out as; **Save** keeps it in
   `data/settings.json` (over `[area]` in `config.toml`), puts it to work
   straight away, and re-checks every stored flat against it, as `--recheck`
-  does (a few seconds). Then the **Full auto**,
+  does (a few seconds). **Streets to avoid**: type a street and house number
+  ("Musterstraße 12") and why, and it's looked up on OpenStreetMap (that can
+  take a minute) with where its street runs. Each gets a map with the avoided
+  stretch in red: drag **How far** (300 m either side to start, up to 3 km, or
+  **All of the street**), or click the map to move its middle along the street.
+  A flat whose house is within 60 m of the stretch loses 20 points, with a bold
+  "avoid: …" chip under Cons, and Full auto only fills its form in; one whose
+  street is known but not the house, or whose ad hides the address but names
+  the street in its text, is maybe on it ("avoid? …", 10 points). They're kept
+  in `data/settings.json` too, and **Avoid street…** on a flat you applied to
+  (after a viewing, say) starts one with its address. Then the **Full auto**,
   **Autofill** and **Autofill + send** switches (see [Applying](#applying)
   below) and the Firefox helper's state, and **Expand descriptions**, to have
   every card's description open (it's kept per browser). While Full auto is
@@ -232,7 +242,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   go every day (`[bonus] daily`, in `config.local.toml`) its own `points` (9 if it doesn't set them, none with
   `score = false`): all of them up to 15 minutes door to door, on foot or by public transport, whichever is
   quicker (as on the card), sliding to none from 40 minutes, so one place can count for more than another;
-  until BVG's planner has answered for a flat, its walk counts; minus scam signs, Ablöse, an estimated warm rent,
+  until BVG's planner has answered for a flat, its walk counts; minus a street you avoid 20 (maybe on it 10, see
+  ⚙ Settings above), scam signs, Ablöse, an estimated warm rent,
   no fitted kitchen 5 (on ImmoScout24 and Kleinanzeigen, an ad without the box ticked; elsewhere one that says so,
   "ohne Einbauküche"; not when the text names a stove and a sink, a Küchenzeile, ...), semi-basement, a rent that goes up by itself
   every year 3 (Staffelmiete, Indexmiete, "erhöht sich jährlich um 2,5 %"), a motorway
@@ -350,7 +361,7 @@ telling which one a form is for): apply there, and Mark applied.
     s" has run down), closes the tab and your phone gets "✓ Applied"; its
     badge says "Auto-applied". At most `max_per_day` (10) a day, counting
     ✉ Apply + send's; one with ⚠ warning signs, a Con worth 10 points or more
-    (a motorway within 200 m; bold on the card, and in the push), or past that,
+    (a motorway within 200 m, a street you avoid; bold on the card, and in the push), or past that,
     only gets filled in.
   - a **Good** one gets its form filled in, for you to send.
 

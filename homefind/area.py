@@ -96,16 +96,21 @@ def problem(red, orange) -> str | None:
     return None
 
 
-def save(cfg: dict, red: list[str], orange: list[str]) -> None:
-    """Keeps a pick from the map (see problem) and puts it in `cfg` straight away, for everything
-    running with it: the checks, the web page, Full auto."""
+def write(cfg: dict, saved: dict) -> None:
+    """Keeps all of ⚙ Settings (`saved`: what _saved read, changed)."""
     path = settings_path(cfg)
-    saved = _saved(cfg)
-    saved["area"] = {"red": sorted(red), "orange": sorted(orange)}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(saved, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, path)
+
+
+def save(cfg: dict, red: list[str], orange: list[str]) -> None:
+    """Keeps a pick from the map (see problem) and puts it in `cfg` straight away, for everything
+    running with it: the checks, the web page, Full auto."""
+    saved = _saved(cfg)
+    saved["area"] = {"red": sorted(red), "orange": sorted(orange)}
+    write(cfg, saved)
     new = dict(cfg["area"], red=sorted(red), orange=sorted(orange))
     place(new)
     cfg["area"].update(new)  # in place: the dict is shared with whatever else runs on this cfg
