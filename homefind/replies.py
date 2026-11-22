@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from urllib.parse import quote, unquote
 
-from . import apply
+from . import apply, told
 from .notify import Notifier, headline
 from .rules import street_key
 from .store import Row, Store
@@ -793,6 +793,8 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
             notifier.push(f"{PUSHED[k]} · {headline(row.listing, row.verdict)}", f"{mail.sender}\n{mail.subject}",
                           reply["link"] or row.listing.url, key=row.listing.key,
                           label="Open mail" if reply["link"] else "Open ad")
+        if not automatic:  # the house's address (told.py)
+            told.learn(cfg, store, rows, f"{mail.hay}\n{mail.own}", k, mail.sender, mail.at, first or not fresh, notifier)
     said(f"{k} about {f.keys[0]}: {'; '.join(why)}")
     return [{**reply, "flat": f, "new": new}]
 

@@ -443,6 +443,12 @@ application (at most `days_back`, 90 days).
   it names just one by its ad number: a title like other ads' doesn't count), and a
   portal's own mail (search alerts, its copy of your message) isn't a reply.
   **Not this flat** on a reply takes it off the card and puts the stage back.
+- **The house's address**, when the ad hid it: a reply that names an address in
+  the flat's postcode ("Musterstraße 12, 10553 Berlin", as viewing invitations
+  do, ImmoScout24's own too) puts it on the flat ("address from …'s message"
+  under Info). The flat is placed on the map straight away, so the score sees
+  the house's surroundings (a street you avoid, a motorway), and your phone gets
+  "📍 Address known", with what's bad about it there.
 - **What it says** is read from its own words, in German or English, by the
   patterns in `homefind/replies.py` (`SAYS`). A reply it got wrong: set the stage
   by hand. A phone call or WhatsApp message it can't see: likewise. When those

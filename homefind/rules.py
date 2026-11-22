@@ -503,6 +503,9 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
         v.notes.append(f"ImmoScout Plus members only until {sig['is24_plus_until']}")
     if sig.get("verified_landlord"):
         v.notes.append("identity-verified landlord")
+    told = sig.get("address_told")  # the ad hid it; a landlord's message said it (told.py)
+    if told:
+        v.notes.append(f"address from {told['by']}'s message: {street_of(listing.address)}")
     if listing.private:  # no company behind the ad: on the card's Cons, in bold unless verified (see ui.html)
         v.notes.append("private landlord" + ("" if sig.get("verified_landlord") else ", identity not verified"))
 
