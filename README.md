@@ -449,6 +449,9 @@ application (at most `days_back`, 90 days).
   under Info). The flat is placed on the map straight away, so the score sees
   the house's surroundings (a street you avoid, a motorway), and your phone gets
   "📍 Address known", with what's bad about it there.
+- **A mass viewing:** an invitation that says so ("Sammelbesichtigung", "offene
+  Besichtigung") or gives you a slot of 10 minutes or less puts "mass viewing"
+  under the card's Cons, worth no points: worth knowing before you go.
 - **What it says** is read from its own words, in German or English, by the
   patterns in `homefind/replies.py` (`SAYS`). A reply it got wrong: set the stage
   by hand. A phone call or WhatsApp message it can't see: likewise. When those

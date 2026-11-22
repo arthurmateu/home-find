@@ -62,6 +62,8 @@ def _signals(item: dict, detail: dict) -> list[tuple[str, str, str]]:
     on = f" on {when:%a %d %b, %H:%M}" if when else ""
     if appointment.get("address"):  # the house, when the ad hid it (told.py)
         on += f" at {_text(appointment['address'])}"
+    if isinstance(appointment.get("duration"), int):
+        on += f" ({appointment['duration']} min)"
     if state == "ACCEPT":
         out.append(("appointment-accept", "booked", f"ImmoScout24: you've got a viewing{on} (you accepted their invitation)."))
     elif state in ("INVITE", "RESCHEDULE"):

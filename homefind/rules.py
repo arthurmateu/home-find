@@ -506,6 +506,8 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
     told = sig.get("address_told")  # the ad hid it; a landlord's message said it (told.py)
     if told:
         v.notes.append(f"address from {told['by']}'s message: {street_of(listing.address)}")
+    if sig.get("viewing"):  # ... and that the viewing is a crowd's
+        v.notes.append(f"heads-up: {sig['viewing']}")
     if listing.private:  # no company behind the ad: on the card's Cons, in bold unless verified (see ui.html)
         v.notes.append("private landlord" + ("" if sig.get("verified_landlord") else ", identity not verified"))
 
