@@ -439,7 +439,8 @@ application (at most `days_back`, 90 days).
   its link), the street and house number, or the ad's title; or the landlord's
   name as the sender, when that's the only flat of theirs you applied to lately;
   or it's in the thread of an earlier reply about the flat. It has to come after
-  you applied. A mail naming three or more of your flats is a list of ads, and a
+  you applied. A mail naming three or more of your flats is a list of ads (unless
+  it names just one by its ad number: a title like other ads' doesn't count), and a
   portal's own mail (search alerts, its copy of your message) isn't a reply.
   **Not this flat** on a reply takes it off the card and puts the stage back.
 - **What it says** is read from its own words, in German or English, by the

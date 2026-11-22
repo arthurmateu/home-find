@@ -59,9 +59,11 @@ STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_do
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
-RULES = 5              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+RULES = 6              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
-LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads
+LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads, unless one of them by its ad number alone
+BY_NUMBER = 100        # ... _evidence's points for the ad number
+TITLE_START = 32       # a long title's start that names it: at least this many characters ("2 zimmer wohnung in berlin" doesn't)
 EARLY = timedelta(minutes=10)     # a mail this long before you applied can still be about it (clocks differ)
 LATE = timedelta(days=120)        # ... and this long after
 LANDLORD = timedelta(days=45)     # "the only flat of theirs you applied to lately": in this long before the mail
@@ -385,7 +387,7 @@ def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str]) ->
     in words for its card."""
     for i in f.ids:
         if re.search(rf"(?<![0-9A-Za-z]){re.escape(i)}(?![0-9A-Za-z])", hay):
-            return 100, 0, [f"ad number {i}"]
+            return BY_NUMBER, 0, [f"ad number {i}"]
     points, why = 0, []
     for street, number in f.places:
         if number and re.search(rf"\b{re.escape(street)} ?{number}(?!\d)", streets):
@@ -394,7 +396,8 @@ def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str]) ->
         if re.search(rf"\b{re.escape(street)}\b", streets) and not points:
             points, why = 20, [f"street ({street})"]
     for title in f.titles:
-        if title in folded or (len(title) > 40 and title[:title.rfind(" ", 0, 40)] in folded):
+        if title in folded or (len(title) > 40 and title[:title.rfind(" ", 0, 40)] in folded
+                               and title.rfind(" ", 0, 40) >= TITLE_START):
             points, why = points + 60, why + ["the ad's title"]
             break
     theirs = bool(f.landlord & sender)
@@ -413,6 +416,9 @@ def match(flats: list[Flat], mail: Mail, threads: dict[str, str], automatic: boo
             if said or by:
                 scored.append([said, by, why, f])
     named = [s for s in scored if s[0] >= MATCH]
+    by_number = [s for s in named if s[0] >= BY_NUMBER]
+    if len(by_number) == 1:  # its ad number settles it: other flats with a title like it don't make it a list of ads
+        return by_number[0][3], by_number[0][2]
     if len(named) >= LIST_OF_ADS:
         return None, [f"names {len(named)} flats: a list of ads"]
     theirs = [s for s in scored if s[1] and s[3].since >= mail.at - LANDLORD]
