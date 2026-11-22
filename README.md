@@ -157,8 +157,10 @@ start (saved halfway through an edit, say) tries again every half minute.
   `data/settings.json` (over `[area]` in `config.toml`), puts it to work
   straight away, and re-checks every stored flat against it, as `--recheck`
   does (a few seconds). **Streets to avoid**: type a street and house number
-  ("Musterstraße 12") and why, and it's looked up on OpenStreetMap (that can
-  take a minute) with where its street runs. Each gets a map with the avoided
+  ("Musterstraße 12") and why, and it's looked up on OpenStreetMap at once;
+  where its street runs follows in the background (OpenStreetMap's Overpass can
+  take minutes when it's busy: till then, the stretch is a circle round the
+  house; **Try again** if it never answers). Each gets a map with the avoided
   stretch in red: drag **How far** (300 m either side to start, up to 3 km, or
   **All of the street**), or click the map to move its middle along the street.
   A flat whose house is within 60 m of the stretch loses 20 points, with a bold

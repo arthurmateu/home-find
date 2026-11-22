@@ -1842,11 +1842,15 @@ function drawAvoid() {
   $("avoid-list").innerHTML = list.map((e) => {
     const hits = avoidHits(e), on = hits.filter((l) => l.why.some(([, , c]) => c === `avoid: ${e.street}`)).length, maybe = hits.length - on;
     const said = [on && `${on} flat${on > 1 ? "s" : ""} on the cards in it (white dots)`, maybe && `${maybe} maybe in it`].filter(Boolean);
+    const where = e.pending ? "finding where the street runs on OpenStreetMap: a circle till then…"
+      : e.unmapped ? "OpenStreetMap didn't say where the street runs: a circle round the house instead" : "";
     return `<div class="avoid-item" data-id="${esc(e.id)}">
       <div class="avoid-head"><b>${esc(avoidName(e))}</b>
-        <span class="avoid-hits">${esc(avoidSpan(e))} · ${esc(said.join(", ") || "no flat on the cards in it")}</span>
+        <span class="avoid-hits">${esc(avoidSpan(e))} · ${esc(said.join(", ") || "no flat on the cards in it")}${where ? ` · ${esc(where)}` : ""}</span>
+        ${e.unmapped ? `<button class="btn small" data-avoid="refetch">Try again</button>` : ""}
         <button class="btn small" data-avoid="remove">Remove</button></div>
-      <div class="avoid-map" data-avoid="map" title="Click to move the middle here, along the street"></div>
+      <div class="avoid-map" data-avoid="map" title="${e.lines.length ? "Click to move the middle here, along the street"
+                                                                        : "The stretch avoided: this far round the house"}"></div>
       <div class="avoid-controls">
         <label>How far <input type="range" min="50" max="${AVOID.most}" step="50" value="${e.metres || AVOID.most}" data-avoid="metres"
           ${e.metres ? "" : "disabled"} aria-label="How far up and down the street from the middle, in metres">
@@ -1877,11 +1881,31 @@ async function loadAvoid() {
     Object.assign(AVOID, { list: a.avoid, side: a.side, most: a.most });
     $("avoid-info").textContent = a.avoid.length ? "" : "None yet.";
     drawAvoid();
+    awaitStreets();
   } catch (e) {
     $("avoid-info").textContent = `Couldn't load them: ${e.message}.`;
   }
   AVOID.loading = false;
   avoidPrefill();
+}
+// Where a street runs comes in the background (avoid._fill): asked for every few seconds till it's there.
+let awaiting = null;
+function awaitStreets() {
+  if (awaiting || !AVOID.list?.some((e) => e.pending)) return;
+  awaiting = setTimeout(async () => {
+    awaiting = null;
+    try {
+      const r = await fetch("/api/avoid", { cache: "no-store" });
+      const fresh = new Map((await r.json()).avoid.map((e) => [e.id, e]));
+      let came = false;
+      for (const e of AVOID.list) {
+        const f = fresh.get(e.id);
+        if (f && e.pending && !f.pending) { Object.assign(e, { lines: f.lines, pending: false, unmapped: !!f.unmapped }); came = true; }
+      }
+      if (came) { drawAvoid(); await poll(); drawAvoid(); }
+    } catch { /* tried again in a moment */ }
+    awaitStreets();
+  }, 4000);
 }
 // "Avoid street…" on a flat you applied to: its street (and number, if the ad gave it) ready to add, in Settings.
 function avoidFrom(l) {
@@ -1915,13 +1939,16 @@ $("avoid-add").addEventListener("submit", async (ev) => {
   const form = ev.target, button = form.querySelector("button");
   const address = form.elements.address.value.trim(), why = form.elements.why.value.trim();
   button.disabled = true;
-  $("avoid-info").textContent = `Looking up ${address} and where its street runs, on OpenStreetMap (that can take a minute)…`;
+  $("avoid-info").textContent = `Looking up ${address} on OpenStreetMap…`;
   try {
     const e = await avoidPost({ add: { address, why } });
     AVOID.list = [...(AVOID.list || []), e];
     form.reset();
-    $("avoid-info").textContent = `Added ${avoidName(e)}, ${e.metres} m either side. Drag “How far” to change that, or click the map to move it.`;
+    $("avoid-info").textContent = `Added ${avoidName(e)}, ${e.metres} m either side. Drag “How far” to change that; once ` +
+      "OpenStreetMap says where the street runs (it can take a minute or two), the map shows it, and a click moves the middle along it.";
     document.activeElement?.blur();
+    drawAvoid();
+    awaitStreets();
     await poll();
     drawAvoid();
   } catch (err) {
@@ -1950,6 +1977,15 @@ $("avoid-list").addEventListener("click", async (ev) => {
   const item = ev.target.closest(".avoid-item");
   if (!item) return;
   const id = item.dataset.id, e = AVOID.list.find((x) => x.id === id);
+  if (ev.target.closest("[data-avoid=refetch]")) {
+    try {
+      Object.assign(e, { unmapped: false }, await avoidPost({ id, refetch: true }));
+    } catch (err) {
+      toast(`Couldn't ask again: ${err.message}`);
+    }
+    drawAvoid();
+    return awaitStreets();
+  }
   if (ev.target.closest("[data-avoid=remove]")) {
     try {
       await avoidPost({ id, remove: true });

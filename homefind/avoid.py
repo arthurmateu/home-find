@@ -8,14 +8,18 @@ the corner houses on side streets. With only the flat's street known, a flat on 
 on it when the whole street is avoided, else as maybe on it (MAYBE points); so is one whose ad hides the
 address but names the street in its text ("Die Musterstraße liegt im lebendigen ...").
 
-Where a street runs comes from OpenStreetMap (Overpass), fetched once, when it's added, and kept with
-it; the house from Nominatim. Data © OpenStreetMap contributors (ODbL).
+Where a street runs comes from OpenStreetMap (Overpass), fetched once, in the background after it's added
+(Overpass can take minutes when busy; till then, and if it never answers, the stretch is a circle round
+the house), and kept with it; the house from Nominatim, at once. Data © OpenStreetMap contributors (ODbL).
 """
 
 from __future__ import annotations
 
+import logging
 import re
 import secrets
+import threading
+import time
 from datetime import date
 from urllib.parse import urlencode
 
@@ -24,6 +28,7 @@ from .net import OSM_UA, Fetcher
 from .rules import on_street, street_key
 from .util import street_of
 
+log = logging.getLogger("homefind")
 AVOID = 20    # points off for a flat on a stretch you avoid
 MAYBE = 10    # ... maybe on it: only its street is known, or only the ad's text names the street
 SIDE = 60     # metres either side of the street that count as on it: the corner houses
@@ -32,6 +37,7 @@ METRES = 300  # how far up and down the street from the house, when added
 MOST = 3000   # ... at most; 0 is the whole street
 NEAR = 4000   # a street's parts further than this from the house are a namesake elsewhere in Berlin
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
+TRIES = (0, 60, 300)  # where the street runs: asked this many seconds after it's added, till Overpass answers
 
 
 def entries(cfg: dict) -> list[dict]:
@@ -48,6 +54,10 @@ def _valid(e) -> bool:
     return (isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("street"), str)
             and all(isinstance(e.get(k), (int, float)) for k in ("lat", "lon", "metres"))
             and isinstance(e.get("lines", []), list))
+
+
+_lock = threading.RLock()  # one change at a time: ⚙ Settings' and the background fetch's (see _fill)
+_filling: set[str] = set()  # the ids whose street is being fetched
 
 
 def _save(cfg: dict, avoid: list[dict]) -> None:
@@ -159,29 +169,86 @@ def _lines(street: str, at: tuple[float, float], http: Fetcher) -> list[list[lis
 
 
 def add(cfg: dict, address: str, why: str, http: Fetcher | None = None) -> dict:
-    """Looks `address` up ("Musterstraße 12") and where its street runs, and keeps it, METRES either side.
-    Raises Problem (for you), or what the fetch raises."""
+    """Looks `address` up ("Musterstraße 12") and keeps it, METRES either side; where its street runs follows
+    (see _fill). Raises Problem (for you), or what the fetch raises."""
     address = " ".join(address.split())[:120]
     if not re.search(r"[a-zäöüß]{3}", address, re.I):
         raise Problem("Type a street, and the house number if you know it: “Musterstraße 12”")
-    http = http or Fetcher(delay=1, timeout=120)  # Overpass can take a minute when busy
-    house = _find(address, http)
-    same = next((e for e in entries(cfg) if e["street"] == house["street"] and e.get("number") == house["number"]), None)
-    if same:
-        raise Problem(f"{house['street']} {house['number']} is on the list already: change it there".replace("  ", " "))
+    house = _find(address, http or Fetcher(delay=1, timeout=30))
+    with _lock:
+        same = next((e for e in entries(cfg) if e["street"] == house["street"] and e.get("number") == house["number"]), None)
+        if same:
+            raise Problem(f"{house['street']} {house['number']} is on the list already: change it there".replace("  ", " "))
+        e = {"id": secrets.token_hex(4), **house, "metres": METRES, "why": " ".join(why.split())[:200],
+             "added": date.today().isoformat(), "lines": [], "pending": True}
+        _save(cfg, [*entries(cfg), e])
+    _start(cfg, e["id"])
+    return e
+
+
+def _start(cfg: dict, id: str) -> None:
+    with _lock:
+        if id in _filling:
+            return
+        _filling.add(id)
+    threading.Thread(target=_fill, args=(cfg, id), name=f"avoid-{id}", daemon=True).start()
+
+
+def _fill(cfg: dict, id: str, http: Fetcher | None = None, tries=None) -> None:
+    """Where the street of the one with `id` runs, from Overpass, tried at each of `tries` (seconds after now);
+    kept with it. If Overpass never answers, it's marked unmapped: a circle, with Try again in ⚙ Settings."""
+    lines, start = None, time.monotonic()
     try:
-        lines = _lines(house["street"], (house["lat"], house["lon"]), http)
-    except Exception as e:  # noqa: BLE001
-        raise Problem(f"Couldn't get where {house['street']} runs from OpenStreetMap ({e}). Try again in a minute") from e
-    e = {"id": secrets.token_hex(4), **house, "metres": METRES, "why": " ".join(why.split())[:200],
-         "added": date.today().isoformat(), "lines": lines}
-    _save(cfg, [*entries(cfg), e])
+        for wait in tries or TRIES:
+            time.sleep(max(0.0, start + wait - time.monotonic()))
+            e = next((e for e in entries(cfg) if e["id"] == id), None)
+            if not e:
+                return
+            try:
+                lines = _lines(e["street"], (e["lat"], e["lon"]), http or Fetcher(delay=1, timeout=180))
+                break
+            except Exception as ex:  # noqa: BLE001 - Overpass busy: again later
+                log.warning("streets to avoid: where %s runs, not yet (%s)", e["street"], ex)
+        with _lock:
+            avoid = [dict(e) for e in entries(cfg)]
+            e = next((e for e in avoid if e["id"] == id), None)
+            if not e:
+                return
+            e.pop("pending", None)
+            if lines:
+                e["lines"] = lines
+                e.pop("unmapped", None)
+            else:
+                e["unmapped"] = True
+            _save(cfg, avoid)
+        log.info("streets to avoid: %s %s", e["street"], f"runs in {len(lines)} parts" if lines else "unmapped: a circle")
+    finally:
+        with _lock:
+            _filling.discard(id)
+
+
+def refetch(cfg: dict, id: str) -> dict | None:
+    """Try again: where the street runs, asked once more."""
+    with _lock:
+        avoid = [dict(e) for e in entries(cfg)]
+        e = next((e for e in avoid if e["id"] == id), None)
+        if not e:
+            return None
+        e.pop("unmapped", None)
+        e["pending"] = True
+        _save(cfg, avoid)
+    _start(cfg, id)
     return e
 
 
 def change(cfg: dict, id: str, edits: dict) -> dict | None:
     """Changes what can be changed from ⚙ Settings ({metres, why, lat, lon}, any of them); None if there's no such one.
     Raises Problem for a value that won't do."""
+    with _lock:
+        return _change(cfg, id, edits)
+
+
+def _change(cfg: dict, id: str, edits: dict) -> dict | None:
     avoid = [dict(e) for e in entries(cfg)]
     e = next((e for e in avoid if e["id"] == id), None)
     if not e:
@@ -207,15 +274,20 @@ def change(cfg: dict, id: str, edits: dict) -> dict | None:
 
 
 def remove(cfg: dict, id: str) -> bool:
-    avoid = entries(cfg)
-    kept = [e for e in avoid if e["id"] != id]
-    if len(kept) == len(avoid):
-        return False
-    _save(cfg, kept)
-    return True
+    with _lock:
+        avoid = entries(cfg)
+        kept = [e for e in avoid if e["id"] != id]
+        if len(kept) == len(avoid):
+            return False
+        _save(cfg, kept)
+        return True
 
 
 def view(cfg: dict) -> dict:
-    """For ⚙ Settings: each street avoided, with where it runs (for its map), and SIDE."""
+    """For ⚙ Settings: each street avoided, with where it runs (for its map), and SIDE. One whose street was still
+    being fetched when homefind stopped gets fetched again."""
+    for e in entries(cfg):
+        if e.get("pending") and e["id"] not in _filling:
+            _start(cfg, e["id"])
     return {"avoid": entries(cfg), "side": SIDE, "most": MOST}
 

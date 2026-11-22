@@ -412,7 +412,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _avoid(self, body: dict):
         """A street to avoid added in ⚙ Settings ({add: {address, why}}), changed ({id, metres, why, lat, lon}, any of
-        them) or taken off ({id, remove: true}). Says the street as kept; the scores follow by themselves."""
+        them), where it runs fetched again ({id, refetch: true}) or taken off ({id, remove: true}). Says the street as kept; the scores follow by themselves."""
         try:
             with _area_lock:
                 if isinstance(body.get("add"), dict):
@@ -424,6 +424,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, b"bad request")
                 elif body.get("remove") is True:
                     said = {"removed": avoid.remove(self.cfg, body["id"])}
+                elif body.get("refetch") is True:
+                    said = avoid.refetch(self.cfg, body["id"])
                 else:
                     said = avoid.change(self.cfg, body["id"], {k: body[k] for k in ("metres", "why", "lat", "lon") if k in body})
         except avoid.Problem as e:
