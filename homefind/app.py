@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from . import geo, transit
 from .apply import SOURCES
 from .net import Blocked, Fetcher
-from .rating import boost, rate, spot
+from .rating import boost, holds, rate, spot
 from .notify import Notifier, print_match, print_reject
 from .rules import ORANGE_NOTE, evaluate, placement, tier
 from .sources import enabled_sources
@@ -202,7 +202,7 @@ def _run_source(src, cfg, store, notifier, dry_run, quiet=False, applier=None) -
                 (print_match if verdict.ok else print_reject)(listing, verdict)
                 continue
             pushed = fresh = False
-            level = None
+            level, parts = None, []
             if verdict.ok:
                 matches.add(listing.key)
                 earlier = store.repost_of(listing, fingerprint(listing, verdict))
@@ -220,11 +220,11 @@ def _run_source(src, cfg, store, notifier, dry_run, quiet=False, applier=None) -
                 fresh = not first_run and not earlier
                 if fresh and level in PUSHED_TIERS:
                     said = replace(verdict, notes=boosted_notes(cfg, listing, verdict, near))
-                    pushed = notifier.listing(listing, said, score, [p.label for p in parts if p.chip and not p.points],
-                                              level)
+                    pushed = notifier.listing(listing, said, score,
+                                              [p.label for p in parts if p.chip and not p.points] + holds(parts), level)
             store.add(listing, verdict, notified=pushed)
             if fresh and applier:
-                applier.auto(listing, verdict, level, store)
+                applier.auto(listing, verdict, level, store, holds(parts))
     except Blocked as e:
         if not dry_run:
             _blocked(store, src.name, _every(cfg, src.name), e)

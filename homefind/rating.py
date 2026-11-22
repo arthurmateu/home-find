@@ -15,6 +15,7 @@ Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; stre
          where it is ([bonus] in config.toml): the old area 5 · a street you like 4 ·
          U/S-Bahn within 5 min on foot 4 · bus/tram stop within 2 min 2 ·
          supermarket within 5 min 10 · park or water within 5 min 3 (nearby.py) ·
+         minus a motorway within 100 m 20, 200 m 10, 300 m 5 ·
          near a place you go daily: its `points` (9 if not set) up to 15 min door to door, on foot or by
          public transport, whichever is quicker, down to none from 40 min ([bonus] daily, in config.local.toml;
          none for one with score = false; one with boost = true also takes a flat in the orange
@@ -87,6 +88,10 @@ DAILY, DAILY_MINUTES = 9, (15, 40)  # [bonus] daily: a place's points if it does
 QUICK_MINUTES = 20  # ... and a place this close or closer is a Pro on the card
 INFO_MINUTES = 30  # how far on foot the card looks for a supermarket or a station (see info)
 WALKABLE = 30      # ... and the walk to work it gives before public transport is looked up: up to this, else the km
+# A motorway this close (straight line, out of its tunnels): noise and fumes day and night. Busy streets are fine
+# by you; this is the Stadtautobahn kind. (metres, points off), closest first; about 1 in 7 flats with a house
+# number is within the last.
+MOTORWAY = ((100, 20), (200, 10), (300, 5))
 RESIDENTIAL_PER_KM2, RESIDENTIAL_M = 18, 300  # too residential: fewer places to eat or drink than this, in this radius (5 or fewer)
 BANDS = [(95, "great"), (75, "good"), (55, "ok"), (0, "weak")]  # each as rare as 75 / 60 / 45 were before the bonuses
 
@@ -116,6 +121,10 @@ COURTYARD = re.compile(
     r"|gelegen|lage)\s+(\w+\s+){0,3}(zum|zur|in den|richtung)\s+(ruhigen\s+)?(innen|garten)?(hof|hofseite|gartenseite)\b"
     r"|hofseitig\w*|\bzur hofseite|ruhige[nr]? (innen)?hoflage|\b(hof|garten)seitige[nrs]?\b"
     r"|(facing|overlooks?|overlooking|towards?) the (inner |quiet )?(court)?yard|courtyard[- ]facing|rear building", re.I)
+
+
+HOLD = 10  # a Con that costs this many points or more: in bold on the card (ui.html's BOLD_CON), in the push,
+# and Full auto only fills the form in (see holds)
 
 
 class Part(NamedTuple):
@@ -418,6 +427,12 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         green = nearby.walk(cfg, *at, ("green",), GREEN_MINUTES)
         if green:
             parts.append((GREEN, f"{green[1]}, {green[0]} min walk", f"{green[1]} {green[0]} min"))
+    road = at and nearby.within(cfg, *at, ("motorway",), MOTORWAY[-1][0])
+    if road:
+        metres, ref = road
+        name = f"motorway {ref}".strip()
+        parts.append((-next(points for upto, points in MOTORWAY if metres <= upto),
+                      f"{name} {_far(metres)} away: noise and fumes, day and night", f"{ref or name} {_far(metres)}"))
     quiet_area = residential(cfg, at, place)
     if quiet_area:
         parts.append(quiet_area)
@@ -455,6 +470,12 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
 
     score = max(0, round(sum(p[0] for p in parts)))  # no ceiling: the points under a score add up, and the best stay in order
     return score, [q for q in (Part(*p) for p in parts) if q.points or q.chip or q.label.startswith(("posted", "first seen"))]
+
+
+def holds(parts: list[Part]) -> list[str]:
+    """What's bad enough about where a flat is (a Con of HOLD points or more) that Full auto shouldn't send for it
+    without you: its labels, for the push and the log."""
+    return [p.label for p in parts if p.chip and p.points <= -HOLD]
 
 
 def _duration(minutes: int) -> str:

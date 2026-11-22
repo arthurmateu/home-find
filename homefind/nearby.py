@@ -1,7 +1,7 @@
 """What's near a flat, for the score: U-Bahn and S-Bahn stations (and their
-entrances), bus and tram stops, supermarkets, parks, woods and water; and places
-to eat or drink, for the card's note. From OpenStreetMap, through the Overpass API:
-each layer is fetched for all of Berlin into data/nearby.json, and again once
+entrances), bus and tram stops, supermarkets, parks, woods and water, and the
+motorways (out of their tunnels); and places to eat or drink, for the card's note.
+From OpenStreetMap, through the Overpass API: each layer is fetched for all of Berlin into data/nearby.json, and again once
 it's REFRESH_DAYS old, by the web UI's map thread (geo.start) or --geocode.
 Until a layer is there, the score just leaves it out.
 
@@ -78,6 +78,27 @@ def _places(kind: str):
     return parse
 
 
+def _along(line: list[dict], kind: str, name: str, out: list, seen: set) -> None:
+    """Points every EDGE_STEP metres along `line` (Overpass geometry), as [kind, lat, lon, name]."""
+    for a, b in zip(line, line[1:]):
+        dy, dx = b["lat"] - a["lat"], b["lon"] - a["lon"]
+        steps = max(1, math.ceil(math.hypot(dy * M_PER_DEG, dx * M_PER_DEG * LON_SCALE) / EDGE_STEP))
+        for k in range(steps):
+            lat, lon = round(a["lat"] + dy * k / steps, 5), round(a["lon"] + dx * k / steps, 5)
+            if (lat, lon, name) not in seen:
+                seen.add((lat, lon, name))
+                out.append([kind, lat, lon, name])
+
+
+def _motorways(elements: list[dict]) -> list[list]:
+    """The motorways, as points every EDGE_STEP metres: ["motorway", lat, lon, "A100"] ("" when it has no number)."""
+    out, seen = [], set()
+    for e in elements:
+        ref = ((e.get("tags") or {}).get("ref") or "").split(";")[0].replace(" ", "")
+        _along(e.get("geometry") or [], "motorway", ref, out, seen)
+    return out
+
+
 def _green(elements: list[dict]) -> list[list]:
     """Parks, woods and lakes that are named and over 800 m round, rivers and the Landwehrkanal
     (the query sees to that), as points every EDGE_STEP metres along their edges, so a flat by
@@ -88,14 +109,7 @@ def _green(elements: list[dict]) -> list[list]:
         if not name:
             continue
         for line in [e.get("geometry") or [], *((m.get("geometry") or []) for m in e.get("members") or [])]:
-            for a, b in zip(line, line[1:]):
-                dy, dx = b["lat"] - a["lat"], b["lon"] - a["lon"]
-                steps = max(1, math.ceil(math.hypot(dy * M_PER_DEG, dx * M_PER_DEG * LON_SCALE) / EDGE_STEP))
-                for k in range(steps):
-                    lat, lon = round(a["lat"] + dy * k / steps, 5), round(a["lon"] + dx * k / steps, 5)
-                    if (lat, lon, name) not in seen:
-                        seen.add((lat, lon, name))
-                        out.append(["green", lat, lon, name])
+            _along(line, "green", name, out, seen)
     return out
 
 
@@ -116,6 +130,9 @@ LAYERS = {
   way["waterway"="river"]["name"](area.b);
   way["waterway"="canal"]["name"="Landwehrkanal"](area.b);
 ); out geom;""", _green),
+    # in a tunnel it's out of earshot
+    "motorways": ("""way["highway"="motorway"]["tunnel"!~"^(yes|building_passage)$"]["covered"!="yes"](area.b); out geom tags;""",
+                  _motorways),
 }
 
 
@@ -221,6 +238,14 @@ def walk(cfg: dict, lat: float, lon: float, kinds, minutes: float) -> tuple[int,
         return None
     metres, (kind, _, _, name) = found
     return on_foot(metres), name, kind, metres
+
+
+def within(cfg: dict, lat: float, lon: float, kinds, metres: float) -> tuple[float, str] | None:
+    """(metres in a straight line, name) of the nearest of `kinds` within `metres`; None if there's none,
+    or no data yet (see known)."""
+    index = _index(cfg)
+    found = index and index.nearest(lat, lon, set(kinds), metres)
+    return (found[0], found[1][3]) if found else None
 
 
 def known(cfg: dict, kinds) -> bool:

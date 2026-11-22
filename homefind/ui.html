@@ -714,7 +714,9 @@ function shortNote(t) {
 // A flat taken a tier up for being near work (app.boosted_notes) says first among Cons, in bold, that it's in the
 // orange, not the red: its tab doesn't.
 // [name, chip class, [[short, full, its own class, bold], ...]], each row that has something; bold: a private
-// landlord as above, the tier up's "orange, not red", or work 20 minutes or less away (rating.QUICK_MINUTES), its time.
+// landlord as above, the tier up's "orange, not red", work 20 minutes or less away (rating.QUICK_MINUTES), its time,
+// or a Con that costs BOLD_CON points or more.
+const BOLD_CON = 10;  // rating.HOLD: a Con of this many points or more is in bold (a motorway close by, a street you avoid)
 const CON = /^(heads-up|Nachmieter|asks for Ablöse|warm rent estimated|furnished|partly furnished|WBS|co-op)/;
 const PRO = /^(ImmoScout Plus|identity-verified)/;  // Plus members only: fewer can apply, and you're one
 const PILLS = new Set(["blue", "light-blue"]);  // [bonus] daily places' colours (pill in the config)
@@ -732,7 +734,7 @@ function noteGroups(l) {
   if (landlord) cons.push(landlord);
   for (const [short, full, row, pill, quick] of l.info)  // row: "pro", "con" or "" (rating.info)
     (row === "pro" ? pros : row === "con" ? cons : info).push([short, full, PILLS.has(pill) ? `pill-${pill}` : pill === "warn" ? "warn" : "", quick]);
-  for (const [p, t, c, inInfo] of l.why) if (c && !inInfo) (p > 0 ? pros : cons).push([c, t]);
+  for (const [p, t, c, inInfo] of l.why) if (c && !inInfo) (p > 0 ? pros : cons).push([c, t, "", p <= -BOLD_CON]);
   for (const t of l.notes) {  // same as an ad that's on this card: no news
     if (l.ads.some((a) => t.endsWith(`same rent/size/postcode as ${a.url}`)) || t.startsWith("private landlord") || t === boosted) continue;
     (CON.test(t) ? cons : PRO.test(t) ? pros : info).push([shortNote(t), t]);

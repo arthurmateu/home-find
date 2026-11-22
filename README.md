@@ -235,14 +235,15 @@ start (saved halfway through an edit, say) tries again every half minute.
   until BVG's planner has answered for a flat, its walk counts; minus scam signs, Ablöse, an estimated warm rent,
   no fitted kitchen 5 (on ImmoScout24 and Kleinanzeigen, an ad without the box ticked; elsewhere one that says so,
   "ohne Einbauküche"; not when the text names a stove and a sink, a Küchenzeile, ...), semi-basement, a rent that goes up by itself
-  every year 3 (Staffelmiete, Indexmiete, "erhöht sich jährlich um 2,5 %"). ImmoScout Plus-only listings aren't
+  every year 3 (Staffelmiete, Indexmiete, "erhöht sich jährlich um 2,5 %"), a motorway
+  (out of its tunnels) within 100 m 20, 200 m 10, 300 m 5. ImmoScout Plus-only listings aren't
   marked down (you're a member). Tune it in `homefind/rating.py`. Push
   notifications start with the score.
   What's within walking distance needs the flat's house: ImmoScout24's pin
   when the ad shows the house number, else the address as looked up for the
   mini-map (so for other sites, it shows up a few minutes after the push).
   Minutes on foot are the straight line × 1.3 at 4.8 km/h. Stations,
-  stops, supermarkets, parks and places to eat or drink come from OpenStreetMap (Overpass API), for all of Berlin, into
+  stops, supermarkets, parks, motorways and places to eat or drink come from OpenStreetMap (Overpass API), for all of Berlin, into
   `data/nearby.json`: fetched by the mini-map's background thread (or
   `--geocode`) and again once a month.
 - **Notes** on a card, in three rows (hover a chip for the full text):
@@ -255,7 +256,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   scam signs marked ⚠ (see Filtering), then what to know before going for it
   (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse (also "a sum of 2000 € for the kitchen"), "warm estimated", with how on
   hover: "700 € cold + ~173 € Nebenkosten (55 € + 2.8 €/m² × 46 m², typically ±40 €)",
-  furnished, no kitchen, semi-basement, a rent that goes up by itself, few details (no
+  furnished, no kitchen, semi-basement, a motorway close by ("A100 80 m"), a rent that goes up by itself, few details (no
   house number, five photos or fewer and round figures, all three), too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,
   whichever is quicker, and how far ("20 min by transport (5.4 km)"; in the
@@ -348,8 +349,9 @@ telling which one a form is for): apply there, and Mark applied.
   - a **Match** gets your message sent: the helper sends it (once "Send in …
     s" has run down), closes the tab and your phone gets "✓ Applied"; its
     badge says "Auto-applied". At most `max_per_day` (10) a day, counting
-    ✉ Apply + send's; one with ⚠ warning signs, or past that, only gets
-    filled in.
+    ✉ Apply + send's; one with ⚠ warning signs, a Con worth 10 points or more
+    (a motorway within 200 m; bold on the card, and in the push), or past that,
+    only gets filled in.
   - a **Good** one gets its form filled in, for you to send.
 
   A form that asks for something `apply.toml` doesn't cover, or finds you logged

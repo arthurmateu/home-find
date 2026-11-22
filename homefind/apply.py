@@ -206,10 +206,11 @@ class Applier:
         self.steps[key] = {"step": "opening", "note": "Opening the ad in Firefox…", "at": time.time(),
                            "auto": auto, "send": send}
 
-    def auto(self, listing, verdict, tier: str | None, store: Store) -> None:
+    def auto(self, listing, verdict, tier: str | None, store: Store, holds: list[str] = ()) -> None:
         """A new flat that isn't a repost, in `tier` (rules.tier): with Full auto on, it opens a Match in
         Firefox to send, a Good one to fill in, on any site the helper fills in (FORMS). The same flat on
-        ImmoScout24 later is opened again only if this one didn't get sent (app._first_here)."""
+        ImmoScout24 later is opened again only if this one didn't get sent (app._first_here). `holds`:
+        what's bad about where it is (rating.holds), so a Match is only filled in too."""
         if not switches(store)["auto"] or listing.source not in FORMS or tier not in AUTO_TIERS:
             return
         problem = self.problem()
@@ -219,6 +220,9 @@ class Applier:
         send = tier == "match"
         if send and verdict.flags:
             log.info("Full auto: ⚠ %s, only filling it in", "; ".join(verdict.flags))
+            send = False
+        elif send and holds:
+            log.info("Full auto: %s, only filling it in", "; ".join(holds))
             send = False
         elif send and self._sent_today(store) >= self.opts["max_per_day"]:
             log.info("Full auto: %d sent today already (apply.max_per_day), only filling it in", self.opts["max_per_day"])
