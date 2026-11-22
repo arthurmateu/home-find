@@ -32,6 +32,26 @@ def attributes(d: dict) -> dict[str, str]:
             for sec in d.get("sections", []) if sec.get("type") == "ATTRIBUTE_LIST" for at in sec.get("attributes", [])}
 
 
+def agent_rating(d: dict) -> dict | None:
+    """What tenants rate the company letting the flat, on ImmoScout24: {"stars": 4.3, "reviews": 1258}; {} when
+    it doesn't publish its ratings (the ad's \"Ratings not published\"); None when the ad doesn't say."""
+    for c in [d.get("contact") or {}, *(s for s in d.get("sections", []) if s.get("type") == "CONTACT")]:
+        agent = (c.get("contactData") or {}).get("agent")
+        if isinstance(agent, dict) and isinstance(agent.get("rating"), dict):
+            r = agent["rating"]
+            return {"stars": float(r["value"]), "reviews": int(r.get("numberOfStars") or 0)} if r.get("value") else {}
+    return None
+
+
+def _rated(listing: Listing, d: dict) -> None:
+    """The company's rating into the listing's signals (see agent_rating); private landlords have none."""
+    r = agent_rating(d)
+    if r is not None and not listing.private:
+        listing.signals["agent_rating"] = r
+    else:
+        listing.signals.pop("agent_rating", None)
+
+
 def total_rent(a: dict, attrs: dict, cold: float | None) -> float | None:
     """The Gesamtmiete: the Kaltmiete plus the Nebenkosten and heating the ad lists. The app's API leaves
     obj_totalRent out of some ads that show one under Kosten (13 of 352 by Nov 2026, whose warm rent was
@@ -146,6 +166,7 @@ class ImmoScout(Source):
                     listing.signals["geo"] = [pin["lat"], pin["lng"]]
         listing.description = "\n".join(texts)
         listing.documents = documents(d)
+        _rated(listing, d)
         # "Heizkosten in Nebenkosten enthalten: Nein" and no Heizkosten given: the Gesamtmiete has no heating
         # in it, and nothing says how much it is (rules._evaluate adds an estimate)
         heating_apart = (attrs.get("Heizkosten in Nebenkosten enthalten") or "").strip().lower() == "nein"
@@ -165,6 +186,7 @@ class ImmoScout(Source):
         if state and state.group(1).lower() != "live":
             return "deactivated"
         listing.documents = documents(d) or listing.documents  # ads stored before these were kept get them now
+        _rated(listing, d)  # ... and their company's rating
         if listing.warm_rent is None:  # and ones stored before total_rent read the Kosten section, the Gesamtmiete
             listing.warm_rent = total_rent(d.get("adTargetingParameters") or {}, attributes(d), listing.cold_rent)
         return None

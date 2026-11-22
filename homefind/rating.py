@@ -23,7 +23,7 @@ Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; stre
          minus: scam signs (8 per point), Ablöse, estimated rent, no fitted kitchen 5, semi-basement,
          a rent that goes up by itself every year 3 (Staffelmiete, Indexmiete, "+2,5 % jährlich"),
          what the ad leaves out (sparse): a private landlord 3, not verified 3, no house number 4, 2-5 photos 3,
-         round figures 2.
+         round figures 2; the company's ImmoScout24 ratings hidden 3, under 3 stars 5 (plus 2 for 4+ from 20 reviews).
 IS24 Plus-only listings aren't marked down: you're a Plus member.
 Notes, worth no points: too residential (see residential), Altbau.
 """
@@ -80,6 +80,12 @@ PRIVATE, UNVERIFIED = 3, 3  # a private person, not a company; and the site hasn
 NO_ADDRESS = 4              # no house number
 FEW_PHOTOS, FEW = 3, 5      # 2 to FEW photos (just one is a scam sign already)
 ROUND = 2                   # the rents on whole 50 €, the size a whole number of m²
+# The company's rating on ImmoScout24 (signals["agent_rating"]): hidden ("Ratings not published") or low is a Con,
+# high from enough reviews a small Pro. Fewer reviews than RATED_REVIEWS say too little either way.
+HIDDEN_RATINGS = 3
+LOW_RATING, LOW_STARS = 5, 3.0      # below this many stars
+GOOD_RATING, GOOD_STARS = 2, 4.0    # this many or more
+RATED_REVIEWS = 5                   # ... from at least this many reviews (GOOD_RATING: 20)
 UPPER_FLOOR = 3  # not on the ground floor
 OLD_AREA = 5     # [bonus] old_area: a postcode you were after before
 BIG_STREET = 4   # [bonus] streets
@@ -247,6 +253,22 @@ def sparse(listing: Listing) -> list[Part]:
         figures = " / ".join(f"{r:.0f} €" for r in dict.fromkeys(rents))
         out.append(Part(-ROUND, f"round figures: {figures}, {listing.size_sqm:g} m²", "round figures"))
     return out
+
+
+def agent_rating(listing: Listing) -> Part | None:
+    """A line for what tenants rate the company letting the flat on ImmoScout24, if it's worth any points."""
+    r = listing.signals.get("agent_rating")
+    if r is None or listing.trusted or listing.private:
+        return None
+    if not r:
+        return Part(-HIDDEN_RATINGS, "the company doesn't publish its ImmoScout24 ratings", "ratings hidden")
+    stars, reviews = r["stars"], r["reviews"]
+    said = f"{stars:g} stars from {reviews} review{'s' * (reviews != 1)} on ImmoScout24"
+    if reviews >= RATED_REVIEWS and stars < LOW_STARS:
+        return Part(-LOW_RATING, f"the company is rated {said}", f"rated {stars:g}★")
+    if reviews >= 20 and stars >= GOOD_STARS:
+        return Part(GOOD_RATING, f"the company is rated {said}", f"rated {stars:g}★")
+    return None
 
 
 def _ago(hours: float) -> str:
@@ -483,6 +505,9 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
     if rise:
         parts.append(rise)
     parts += sparse(listing)
+    rated = agent_rating(listing)
+    if rated:
+        parts.append(rated)
 
     score = max(0, round(sum(p[0] for p in parts)))  # no ceiling: the points under a score add up, and the best stay in order
     return score, [q for q in (Part(*p) for p in parts) if q.points or q.chip or q.label.startswith(("posted", "first seen"))]

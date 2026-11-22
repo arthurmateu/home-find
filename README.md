@@ -249,7 +249,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   every year 3 (Staffelmiete, Indexmiete, "erhöht sich jährlich um 2,5 %"), a motorway
   (out of its tunnels) within 100 m 20, 200 m 10, 300 m 5, what the ad leaves out (a private landlord 3,
   not verified 3, no house number 4, only 2-5 photos 3, round figures 2; each on its own, not for municipal and
-  co-op landlords). ImmoScout Plus-only listings aren't
+  co-op landlords), the company's ratings on ImmoScout24 hidden ("Ratings not published") 3 or under 3 stars 5
+  (4 stars or more from 20 reviews or more: plus 2). ImmoScout Plus-only listings aren't
   marked down (you're a member). Tune it in `homefind/rating.py`. Push
   notifications start with the score.
   What's within walking distance needs the flat's house: ImmoScout24's pin
