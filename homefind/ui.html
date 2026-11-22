@@ -1837,8 +1837,8 @@ function drawAvoidMap(e) {
 function drawAvoid() {
   const list = AVOID.list;
   if (!list) return;
-  const typing = document.activeElement?.closest?.(".avoid-item");  // not under your fingers
-  if (typing) return;
+  // not under your fingers: a reason being typed, How far being dragged (a button you clicked is fine)
+  if (document.activeElement?.matches?.(".avoid-item input[type=text], .avoid-item input[type=range]")) return;
   $("avoid-list").innerHTML = list.map((e) => {
     const hits = avoidHits(e), on = hits.filter((l) => l.why.some(([, , c]) => c === `avoid: ${e.street}`)).length, maybe = hits.length - on;
     const said = [on && `${on} flat${on > 1 ? "s" : ""} on the cards in it (white dots)`, maybe && `${maybe} maybe in it`].filter(Boolean);
