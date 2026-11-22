@@ -163,7 +163,9 @@ SENIOR = _rx(r"\b(wohnen )?ab (50|55|60|65|70) jahren?\b|senioren(wohnung|wohnen
              r"|\bfür senior(en|innen)\b")
 NACHMIETER = _rx(r"nachmieter")
 ABLOESE = _rx(r"ablöse|abstandszahlung|\babstand\b|\d{3,5} ?(€|euro) für (die |das |den )?\(?"
-              r"(möbel|küche|einbauküche|couch|coach|sofa|bett|einrichtung)")
+              r"(möbel|küche|einbauküche|couch|coach|sofa|bett|einrichtung)"
+              # "die Küche (Kühlschrank, Herd), TV-Wand ... für eine Summe von 2000€ bei der Schlüsselübergabe zu bezahlen"
+              r"|(möbel|küche|einrichtung)[^.!?\n]{0,200}?\b(summe|betrag|pauschale) von (ca\.? |rund )?\d[\d.]{2,5} ?(€|euro)")
 EMAIL = _rx(r"[\w.+-]+@[\w-]+\.[a-z]{2,}")
 # The rent asked covers the Nebenkosten too: "in der Miete sind alle Kosten enthalten", "Pauschalmiete",
 # "Miete inkl. Nebenkosten", "Nebenkosten sind in der Miete enthalten", "all bills included".

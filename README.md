@@ -252,7 +252,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   its points), ImmoScout Plus-only for now (fewer can apply) and fibre at
   1000 Mbit/s or more (see Internet, below); **Cons**, in red, the
   scam signs marked ⚠ (see Filtering), then what to know before going for it
-  (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse, "warm estimated", with how on
+  (fewer rooms than wanted, in the orange area, Nachmieter, Ablöse (also "a sum of 2000 € for the kitchen"), "warm estimated", with how on
   hover: "700 € cold + ~173 € Nebenkosten (55 € + 2.8 €/m² × 46 m², typically ±40 €)",
   furnished, no kitchen, semi-basement, too residential, Altbau, no fibre and nothing at 1000 Mbit/s, ...); **Info**, how long
   each `[bonus] daily` place (work) takes, on foot or by public transport,

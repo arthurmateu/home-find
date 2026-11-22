@@ -395,7 +395,9 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         parts.append((-6, "asks for Ablöse"))
     if verdict.warm_estimated:
         parts.append((-2, "warm rent is an estimate"))
-    kitchen = any(label == "fitted kitchen" for _, label in found) or _has(KITCHEN_TEXT, text)
+    # a kitchen the Ablöse pays for is there: the Ablöse is what it costs, not "no kitchen" on top
+    kitchen = (any(label == "fitted kitchen" for _, label in found) or _has(KITCHEN_TEXT, text)
+               or any(re.search(r"küche|kitchen|\bebk\b", s, re.I) for s in re.split(r"[.!?\n]", text) if ABLOESE.search(s)))
     if not kitchen and (NO_KITCHEN_TEXT.search(text) or (listing.source in KITCHEN_FIELD and "features" in sig)):
         parts.append((-NO_KITCHEN, "no fitted kitchen: you'd have to buy and fit one", "no kitchen"))
     if _has(r"souterrain|tiefparterre|kellerwohnung", text) or (floor or 0) < 0:
