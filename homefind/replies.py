@@ -179,6 +179,27 @@ def action_of(k: str, text: str | None) -> str | None:
     return form_link(text) if k == "asks" else everreal_link(text) if k == "viewing" else None
 
 
+# Immomio's mail about an application made on a portal (GESOBAU's, through ImmoScout24: "Bitte vervollständigen Sie
+# Ihr Profil") links to signing up for an Immomio account (/auth/register/finish?token=...). Once you have one,
+# Immomio files every later application of yours there by itself (by your e-mail address), and the link only says
+# "Registration has already been completed". What a landlord still wants is its general questions, answered once per
+# landlord, on its page in your account (the providers page says which have "unanswered follow-up questions").
+IMMOMIO_SIGNUP = re.compile(r"immomio\.(com|de)/(\w\w/)?auth/register", re.I)
+IMMOMIO_LANDLORDS = "https://tenant.immomio.com/de/landlords"
+
+
+def immomio(store: Store, action: str | None, sender: str) -> tuple[str | None, bool]:
+    """A mail's action (action_of) once you're on Immomio, and whether there's nothing left to do: with a to-do of
+    Immomio's ticked off before (you signed up), its sign-up link goes to your providers page instead; from a landlord
+    whose Immomio to-do you ticked off before (its questions answered), it's done by itself."""
+    if not action or not IMMOMIO_SIGNUP.search(action):
+        return action, False
+    answered = {email.utils.parseaddr(s)[1].lower() for s in store.ticked_senders("%immomio.%")}
+    if not answered:
+        return action, False  # no account yet: the sign-up is the to-do
+    return IMMOMIO_LANDLORDS, email.utils.parseaddr(sender)[1].lower() in answered
+
+
 def confirms(r: dict) -> bool:
     """A reply saying the form you were asked to fill in has come through (Gewobag's "Formularbestätigung")."""
     return bool(DONE.search(f"{r['subject'] or ''}\n{r['text'] or ''}"))
@@ -775,10 +796,11 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
     stage = stage_for(k, automatic)
     if not stage or RANK[stage] <= RANK[before]:
         stage = None
+    action, nothing_to_do = immomio(store, action_of(k, mail.hay), mail.sender)
     reply = {"id": mail.id, "key": f.keys[0], "at": stamp(mail.at), "read_at": stamp(), "sender": mail.sender,
              "subject": mail.subject, "kind": k, "text": mail.own[:TEXT_CHARS], "link": link,
              "thread": mail.thread, "why": why, "stage_before": stage and before, "stage_set": stage,
-             "automatic": int(automatic), "action": action_of(k, mail.hay)}
+             "automatic": int(automatic), "action": action}
     new = not dry_run and store.add_reply(reply)
     if (new or dry_run) and mail.thread:
         threads.setdefault(mail.thread, f.keys[0])
@@ -786,9 +808,12 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
         if stage:
             for key in f.keys:
                 store.set_stage(key, stage)
-        log.info("reply: %s about %s (%s), from %s", k, f.keys[0], "; ".join(why), mail.sender)
+        if nothing_to_do:
+            store.tick([mail.id], True)
+        log.info("reply: %s about %s (%s), from %s%s", k, f.keys[0], "; ".join(why), mail.sender,
+                 " (Immomio: filed in your account, nothing to do)" if nothing_to_do else "")
         fresh = datetime.now() - mail.at < timedelta(hours=PUSH_HOURS)
-        if notifier and cfg["replies"].get("push", True) and not first and fresh and k in PUSHED:
+        if notifier and cfg["replies"].get("push", True) and not first and fresh and k in PUSHED and not nothing_to_do:
             row = rows[0]
             notifier.push(f"{PUSHED[k]} · {headline(row.listing, row.verdict)}", f"{mail.sender}\n{mail.subject}",
                           reply["link"] or row.listing.url, key=row.listing.key,

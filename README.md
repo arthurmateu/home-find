@@ -188,6 +188,15 @@ start (saved halfway through an edit, say) tries again every half minute.
     (signed out, everreal asks you to sign in there). A form's to-do goes by
     itself when their mail says it came through ("Formularbestätigung") or the
     application moves on, or with **✓ Done** (Undo for a moment after).
+    immomio's mail ("Bitte vervollständigen Sie Ihr Profil", for an
+    application through ImmoScout24) links to signing up for an Immomio
+    account: the first time, sign up there and answer the landlord's general
+    questions, then **✓ Done**. From then on Immomio files your applications in
+    your account by itself (by your e-mail address), so a later mail from a
+    landlord you've ticked one off for goes by itself (no push), and one from a
+    new landlord on Immomio links to your providers page, where its questions
+    show as "unanswered follow-up questions" (`immomio` in
+    `homefind/replies.py`).
   - **Viewings**: booked ones.
   - **Waiting**: no answer yet, replied, or invited.
   - **Closed** (folded away; click to open): turned down, got it, not interested

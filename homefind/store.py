@@ -212,6 +212,11 @@ class Store:
         """The replies whose to-do you ticked off (see tick)."""
         return {id for (id,) in self.db.execute("SELECT id FROM todo_done")}
 
+    def ticked_senders(self, action_like: str) -> set[str]:
+        """Who sent the replies whose to-do you ticked off, of those whose action is LIKE `action_like`."""
+        return {s for (s,) in self.db.execute("SELECT DISTINCT r.sender FROM replies r JOIN todo_done t ON t.id = r.id"
+                                              " WHERE r.action LIKE ? AND r.sender IS NOT NULL", (action_like,))}
+
     def tick(self, ids: list[str], done: bool) -> None:
         """A to-do ticked off (or, `done` False, not after all): the replies that asked for it."""
         with self.db:
