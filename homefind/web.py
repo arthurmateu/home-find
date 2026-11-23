@@ -480,7 +480,7 @@ class Handler(BaseHTTPRequestHandler):
                  "/api/apply-captcha": ("key", "answer")}.get(path, ())
         if not all(isinstance(body.get(n), str) for n in names):
             return self._send(400, b"bad request")
-        if path == "/api/apply-report" and body.get("step") not in (*apply.STEPS, "form", "wall"):
+        if path == "/api/apply-report" and body.get("step") not in (*apply.STEPS, "form", "wall", "gone"):
             return self._send(400, b"bad step")
         with self._store() as store:
             if path == "/api/apply-switches":

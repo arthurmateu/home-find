@@ -268,6 +268,9 @@ class Applier:
         if body["step"] == "captcha":
             self._captcha(key, row.listing, body)
             return key
+        if body["step"] == "gone":  # the site says the ad was taken down: so it's gone, and nothing to send
+            store.mark_gone([key], "deactivated")
+            body = {**body, "step": "failed"}
         before = self.steps.get(key, {"auto": False, "send": False})
         if before.get("step") == "sent" and body["step"] == "sent":
             return key  # told twice

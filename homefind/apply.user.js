@@ -18,8 +18,10 @@
 // @match        https://tenant.immomio.com/*
 // @match        https://vermietung.degewo.de/*
 // @match        https://*.everreal.co/*
+// @include      http://localhost:__PORT__/*
 // @connect      localhost
 // @grant        GM_xmlhttpRequest
+// @grant        GM_openInTab
 // @grant        window.close
 // @grant        unsafeWindow
 // @run-at       document-start
@@ -47,6 +49,19 @@
   "use strict";
   const HOMEFIND = "http://localhost:__PORT__";
   const VERSION = "__VERSION__";
+  // On homefind's own page: ✉ Apply opens the ad in a tab behind this one (a page can't, the helper can), so you stay
+  // on the card and see how it goes there: the robot puzzle too. Not when the page itself said no (can't apply),
+  // nor for a plain open (Autofill off) or a click that asked for something else (Ctrl, middle button).
+  if (location.origin === HOMEFIND) {
+    addEventListener("click", (e) => {
+      const a = e.target.closest?.('a[data-act="fill"]');
+      if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
+          !/#homefind=/.test(a.href)) return;
+      e.preventDefault();
+      GM_openInTab(a.href, { active: false, insert: true, setParent: true });
+    });
+    return;
+  }
   // The site it's on (see @match): homefind's source for it (the municipal landlords' ads come from
   // inberlinwohnen), the ad in an ad page's address (its path and query, as homefind's apply.FORMS
   // finds it in the ad's link), whether you have to be logged in to write (on ImmoScout24 your Plus
@@ -109,6 +124,11 @@
   // picture to type in ("Sicherheitsabfrage" / "Security check", then "Bestätigen"). The message isn't sent until then.
   const securityCheck = () => [...document.querySelectorAll('img[src*="captcha"]')].some(shown) ||
     [...document.querySelectorAll("h1, h2, h3, h4, h5")].some((h) => shown(h) && /^(sicherheitsabfrage|security check)$/i.test(textOf(h)));
+  // The ad was taken down: ImmoScout24's "Listing was deactivated" / "Inserat wurde deaktiviert" in its place (in
+  // either language: a translating extension may have been at it), with its Message button greyed out.
+  const TAKEN_DOWN = /^(das |dieses |the |this )?(inserat|angebot|exposé|expose|objekt|anzeige|listing|ad|offer|property)( wurde| ist| was| has been| is)? (deaktiviert|gelöscht|nicht mehr (verfügbar|aktiv|online)|deactivated|deleted|no longer (available|active|online))\b/i;
+  const takenDown = () => [...document.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=alert], [role=status], strong, b, p, span, div")]
+    .map((el) => textOf(el)).find((t) => t.length < 120 && TAKEN_DOWN.test(t));
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const norm = (s) => String(s ?? "").replace(/[*\s]+/g, " ").trim().toLowerCase();
   const digits = (s) => String(s ?? "").replace(/\D/g, "");
@@ -562,6 +582,12 @@
     tell("filling", "Filling in the form in Firefox…");
     try {
       const profile = await call("GET", `/api/apply-profile?version=${VERSION}`);
+      const gone = takenDown();
+      if (gone) {
+        const note = `Not applied: ${SITE.name} took the ad down (“${gone}”).`;
+        say(note, "wait");
+        return report("gone", { note });
+      }
       const r = await fill(profile, how !== "fill", how);
       if (r.moved) {
         say(`Going to the contact form (${r.moved})…`);
@@ -914,7 +940,8 @@
       say("");
     }
     const there = () => messageBox() || bareForm() || opener() || formPage();
-    for (let i = 0; i < 40 && !there(); i++) await sleep(250);  // the page may still be drawing it
+    // The page may still be drawing it. By the clock: in a tab behind others, timers fire once a second at most.
+    for (const end = Date.now() + 10000; Date.now() < end && !there() && !takenDown();) await sleep(250);
     if (!there() && botCheck()) {  // `how` stays for the ad, which comes once you've passed it
       const note = `${SITE.name} wants to know you're not a robot: pass its check in Firefox, and the form gets filled in then.`;
       say(note, "wait");
