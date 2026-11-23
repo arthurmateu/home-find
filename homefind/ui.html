@@ -2052,6 +2052,21 @@ let stale = false;  // homefind was updated since this page loaded: only a reloa
 // right away when it's out of sight (another tab, a minimized window, the phone's browser in the
 // background), else after AWAY_MS without you touching it. Until then, the banner offers a Reload.
 const AWAY_MS = 5 * 60000;
+// The same for a newer Firefox helper: Tampermonkey puts it only into pages loaded after it came, and it's the
+// helper that opens ✉ Apply's tab behind this page (without it, the ad opens in front). Once per version, in
+// case Tampermonkey doesn't run on this page (another browser): it would reload every time.
+const HELPER_TRIED = "homefind:helper-reload";
+function helperStale(next) {
+  const a = next.apply;
+  if (next.phone || a?.helper !== "current" || !a.version || document.documentElement.dataset.homefindHelper === a.version) return false;
+  try {
+    if (sessionStorage.getItem(HELPER_TRIED) === a.version) return false;
+    sessionStorage.setItem(HELPER_TRIED, a.version);
+  } catch {
+    return false;
+  }
+  return true;
+}
 let touchedAt = Date.now();
 for (const type of ["pointerdown", "pointermove", "keydown", "wheel", "scroll", "touchstart"]) {
   addEventListener(type, () => { touchedAt = Date.now(); }, { capture: true, passive: true });
@@ -2139,7 +2154,7 @@ async function poll() {
     update = next.update;
     if (update?.problem) {
       showUpdate();
-    } else if (!update && (stale || (next.build && next.build !== BUILD))) {  // once it has restarted into the update
+    } else if (!update && (stale || (next.build && next.build !== BUILD) || helperStale(next))) {  // once it has restarted into the update
       stale = true;
       banner("homefind was updated.", "Reload", () => location.reload());
     } else if (news.length && (state.tab !== (matches ? "matches" : "good") || scrollY >= 50)) {

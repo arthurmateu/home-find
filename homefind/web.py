@@ -197,7 +197,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "mail": replies.status(store, cfg),  # reading replies: when the mailbox was last read, any problem
             "apply": applier and {"switches": apply.switches(store), "problem": applier.problem(),
                                   "forms": list(apply.FORMS), "max_per_day": cfg["apply"]["max_per_day"],
-                                  "helper": helper(store)},
+                                  "helper": helper(store), "version": apply.version(store)},
             "update": updater and updater.status()}  # homefind's code or config changed: see update.py
 
 

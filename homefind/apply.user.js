@@ -53,6 +53,10 @@
   // on the card and see how it goes there: the robot puzzle too. Not when the page itself said no (can't apply),
   // nor for a plain open (Autofill off) or a click that asked for something else (Ctrl, middle button).
   if (location.origin === HOMEFIND) {
+    // Which helper is on the page: Tampermonkey puts a newer one only into pages loaded after it came, and
+    // homefind's page reloads itself for it (see helperStale in ui.html).
+    const mark = () => document.documentElement && (document.documentElement.dataset.homefindHelper = VERSION);
+    if (!mark()) addEventListener("DOMContentLoaded", mark, { once: true });
     addEventListener("click", (e) => {
       const a = e.target.closest?.('a[data-act="fill"]');
       if (!a || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
