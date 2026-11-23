@@ -148,8 +148,10 @@ start (saved halfway through an edit, say) tries again every half minute.
   other (`SAME_FLAT_DAYS` in `homefind/store.py`), with no cold rent, street
   or house number that differs; when one
   site has two ads that could be it (identical flats in one building), they
-  all keep their own cards. `FIRST_CHOICE` in `homefind/web.py` is the site
-  that's opened first.
+  all keep their own cards, except that two ads of the same landlord page
+  (inberlinwohnen's link to a berlinovo flat, and berlinovo's own ad) are the
+  same flat. `FIRST_CHOICE` in `homefind/web.py` says which site's ad is
+  opened first: berlinovo's own, then ImmoScout24's.
 - **⚙ Settings** (`/#settings`), in place of the cards: **Where to look**, a
   map of Berlin's 96 neighbourhoods (Ortsteile) to paint red or orange (click
   one, or drag across several with a mouse; it starts zoomed in on what's

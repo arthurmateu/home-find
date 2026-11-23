@@ -40,7 +40,9 @@ PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items
 # Only for the Firefox helper, on this PC: never answered for the phone (your profile from apply.toml above all).
 HELPER_ONLY = {"/homefind.user.js", "/api/apply-profile", "/api/is24-sync", "/api/apply-hello",
                "/api/apply-report", "/api/is24-messages"}
-FIRST_CHOICE = "immoscout"  # a flat on several sites: its card shows and opens this site's ad, while it's online
+# A flat on several sites: its card shows and opens the first of these sites' ads that's online. berlinovo's own
+# before ImmoScout24's: applying where the landlord put it up first may put you at the front of its queue.
+FIRST_CHOICE = ("berlinovo", "immoscout")
 
 
 def _address(listing) -> tuple[str | None, str | None, str | None]:
@@ -69,8 +71,9 @@ def _copies(a: Row, b: Row) -> bool:
 
 
 def _lead(r: Row) -> tuple:
-    """Of a flat's ads, the one its card shows and opens: online, then FIRST_CHOICE's, then the first seen."""
-    return r.gone is not None, r.listing.source != FIRST_CHOICE, r.first_seen
+    """Of a flat's ads, the one its card shows and opens: online, then by FIRST_CHOICE, then the first seen."""
+    choice = FIRST_CHOICE.index(r.listing.source) if r.listing.source in FIRST_CHOICE else len(FIRST_CHOICE)
+    return r.gone is not None, choice, r.first_seen
 
 
 def flats(cfg: dict, store: Store) -> list[list[Row]]:
