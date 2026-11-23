@@ -86,6 +86,8 @@ DEFAULTS: dict = {
                           "halensee-10709/nbh2de91302034", "wilmersdorf-14197/nbh2de91302130")
             ],
         },
+        # max_pages: berlinovo has ~14 (136 flats, Nov 2026); a check that can't see them all finds nothing gone
+        "berlinovo": {"enabled": True, "every_minutes": 60, "max_pages": 40},
         "charlotte1907": {"enabled": True, "every_minutes": 60},
         "watch": {"every_minutes": 60},
     },

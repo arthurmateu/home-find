@@ -55,10 +55,14 @@ def _address(listing) -> tuple[str | None, str | None, str | None]:
 
 def _copies(a: Row, b: Row) -> bool:
     """Two ads with the same fingerprint (app.fingerprint), on two sites: the same flat, unless their
-    cold rents, streets or house numbers differ, or they were first seen SAME_FLAT_DAYS or more apart."""
+    cold rents, streets or house numbers differ, or they were first seen SAME_FLAT_DAYS or more apart. Two
+    that are both the landlord's own page (inberlinwohnen's ad of a berlinovo flat, and berlinovo's) are
+    the same flat if it's the same page: a block has a dozen flats alike, each with its own."""
     la, lb = a.listing, b.listing
     if la.source == lb.source or (la.cold_rent and lb.cold_rent and abs(la.cold_rent - lb.cold_rent) > 1):
         return False
+    if urlsplit(la.url).hostname == urlsplit(lb.url).hostname:  # one landlord's site: inberlinwohnen's link, berlinovo's own ad
+        return la.url.rstrip("/").lower() == lb.url.rstrip("/").lower()
     if any(x and y and x != y for x, y in zip(_address(la), _address(lb))):
         return False
     return abs(datetime.fromisoformat(a.first_seen) - datetime.fromisoformat(b.first_seen)) < timedelta(days=SAME_FLAT_DAYS)

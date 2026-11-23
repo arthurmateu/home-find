@@ -12,6 +12,7 @@ you (on every site but Charlotte's), and reads the landlords' replies from your 
 | Source | Checked every | What it covers | How |
 |---|---|---|---|
 | `inberlinwohnen` | 60 min | All 6 municipal landlords (degewo, GESOBAU, Gewobag, HOWOGE, STADT UND LAND, WBM). Below-market rents, no scams. Many need a WBS. | Livewire JSON in the page; for candidates, the landlord's own ad for every photo and the text (inberlinwohnen has one photo and no text; HOWOGE and GESOBAU ads keep just that) |
+| `berlinovo` | 60 min | berlinovo's own site: the state-owned landlord's ~140 flats, mostly in Marzahn-Hellersdorf, Neukölln and Spandau. Two in three are on inberlinwohnen too (one card for both), a few on ImmoScout24, the rest only here. Every check goes through all ~14 pages (sorted by when they're free, so a new flat can be on any) | HTML; the ad's page for the size, every photo and the text |
 | `immoscout` | 15 min | ImmoScout24, the largest portal and where most matches come from; all of Berlin | The mobile app's API (the website blocks bots) |
 | `kleinanzeigen` | 60 min | Private landlords and Nachmieter ads; also the most scams; all of Berlin | HTML + detail page per candidate |
 | `wggesucht` | 60 min | Whole flats only, open-ended leases only; all of Berlin | HTML + detail page per candidate |
@@ -22,7 +23,7 @@ you (on every site but Charlotte's), and reads the landlords' replies from your 
 Intervals are `every_minutes` in `config.toml` (hourly by default, to stay well
 clear of rate limits; ImmoScout every 15 minutes, since that's where most
 matches come from and each check is one request when nothing is new): roughly
-23 requests an hour in total, spread over 6 sites, with ≥ 2 s between
+37 requests an hour in total, spread over 7 sites, with ≥ 2 s between
 requests to the same site, plus up to 20 an hour to find ads that were taken
 offline (see below). A site that blocks a request is paused (2×, 4×, …
 its interval, up to 6 hours) while the others carry on.
@@ -232,8 +233,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   (`check_per_run`: 5, WG-Gesucht 2; applied first, then the two tiers, then
   ones you hid; skipping any seen in the last 6 hours).
   inberlinwohnen goes through all its ~50 pages every 12 hours
-  (`sweep_every_hours`) and charlotte1907's one page lists every offer, so
-  anything missing there is gone. In between, inberlinwohnen's ads are looked
+  (`sweep_every_hours`), berlinovo through all its pages every check, and
+  charlotte1907's one page lists every offer, so anything missing there is gone. In between, inberlinwohnen's ads are looked
   up on the landlord's own page (not HOWOGE's or GESOBAU's): Gewobag's says
   when applications have closed, often within hours, and the lookup also
   brings in the photos and text of ads stored before those were loaded.

@@ -50,6 +50,7 @@ class Source:
 
 
 def enabled_sources(cfg: dict, http) -> list[Source]:
+    from .berlinovo import Berlinovo
     from .charlotte1907 import Charlotte1907
     from .immoscout import ImmoScout
     from .immowelt import Immowelt
@@ -57,8 +58,8 @@ def enabled_sources(cfg: dict, http) -> list[Source]:
     from .kleinanzeigen import Kleinanzeigen
     from .wggesucht import WgGesucht
 
-    classes = [InBerlinWohnen, Charlotte1907, ImmoScout, Kleinanzeigen, WgGesucht, Immowelt]
+    classes = [InBerlinWohnen, Berlinovo, Charlotte1907, ImmoScout, Kleinanzeigen, WgGesucht, Immowelt]
     return [c(cfg, http) for c in classes if cfg["sources"].get(c.name, {}).get("enabled", True)]
 
 
-SOURCE_NAMES = ["inberlinwohnen", "charlotte1907", "immoscout", "kleinanzeigen", "wggesucht", "immowelt"]
+SOURCE_NAMES = ["inberlinwohnen", "berlinovo", "charlotte1907", "immoscout", "kleinanzeigen", "wggesucht", "immowelt"]

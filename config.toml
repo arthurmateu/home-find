@@ -158,6 +158,8 @@ districts = []               # all of Berlin (was [126, 192, 85083]: Charlottenb
 [sources.immowelt]           # partial coverage, see homefind/sources/immowelt.py: only Charlottenburg,
                              # Westend, Halensee and Wilmersdorf up to 900 € cold (no landing pages for more)
 every_minutes = 60
+[sources.berlinovo]          # berlinovo's own site: most of its flats are on inberlinwohnen too (one card
+every_minutes = 60           # for both), some only here, and maybe here first
 [sources.charlotte1907]      # Charlottenburger Baugenossenschaft (co-op)
 every_minutes = 60
 [sources.watch]              # the co-op pages below

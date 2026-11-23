@@ -54,7 +54,11 @@ FORMS = {"immoscout": re.compile(r"immobilienscout24\.de/(?:en/)?expose/(\d+)"),
          "wggesucht": re.compile(r"wg-gesucht\.de/[^?#]*\.(\d+)\.html"),
          "inberlinwohnen": re.compile(r"gewobag\.de/.*?/mietangebote/([\w-]+)|howoge\.de/.*?/detail/([\d-]+)\.html|"
                                       r"stadtundland\.de/wohnungssuche/([^/?#]+)|berlinovo\.de/de/wohnung-id/([\w-]+)|"
-                                      r"wbm\.de/.*?immobilie(?:\]|%5D)=([\w/%-]+)|degewo\.de/|gesobau\.de/")}
+                                      r"wbm\.de/.*?immobilie(?:\]|%5D)=([\w/%-]+)|degewo\.de/|gesobau\.de/"),
+         "berlinovo": re.compile(r"berlinovo\.de/de/wohnung-id/([\w-]+)")}
+# A site's ad pages that are another source's ads too: the userscript says inberlinwohnen on berlinovo's (as
+# inberlinwohnen links there), and those are berlinovo's own ads as well.
+ALSO = {"inberlinwohnen": ("berlinovo",)}
 SOURCES = ["immoscout"]  # where you'd rather apply: a flat turning up there after another site is news (app._first_here)
 SWITCHES = {"auto": False, "fill": True, "send": False}  # the Settings' switches (see above), and how they start
 AUTO_TIERS = ("match", "good")  # what Full auto opens: Matches to send, Good ones to fill in
@@ -149,7 +153,7 @@ def key_of(store: Store, site: str, ad: str, key: str | None = None) -> str | No
     if store.row(f"{site}:{ad}"):  # ImmoScout24's, Kleinanzeigen's and WG-Gesucht's ads go by the same id here
         return f"{site}:{ad}"
     ad = unquote(ad).lower()
-    return next((r.listing.key for r in store.all_rows(site)
+    return next((r.listing.key for source in (site, *ALSO.get(site, ())) for r in store.all_rows(source)
                  if (m := pattern.search(r.listing.url)) and unquote(next((g for g in m.groups() if g), "")).lower() == ad),
                 None)
 
