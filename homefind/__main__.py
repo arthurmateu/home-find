@@ -135,7 +135,7 @@ def main(argv=None) -> int:
     publisher = casa.start(cfg)
     updater = update.Updater(cfg, applier, publisher, wake=loop.wake)
     keeper = keep.start(cfg)
-    replies.start(cfg, notifier, publisher)
+    replies.start(cfg, notifier, publisher, applier)
     server = None
     try:
         server = web.serve(cfg, loop, applier, publisher, updater, keeper)

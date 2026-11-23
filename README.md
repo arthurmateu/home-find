@@ -195,7 +195,16 @@ start (saved halfway through an edit, say) tries again every half minute.
     and it carries on. everreal's form asks two statements of you
     ("Truthfulness confirmation", "Obligation confirmation": true in
     apply.toml), and the helper sends it with "Submit a short inquiry instead",
-    never everreal's "Apply now" (a rentcard profile). A form's to-do goes by
+    never everreal's "Apply now" (a rentcard profile). These forms don't wait
+    for the button, though: as the mail asking for one comes in (read within
+    2 hours), homefind opens it in Firefox for the helper by itself, once per
+    form, for a flat that hasn't turned you down. With Autofill + send or Full
+    auto on, the helper sends it (when apply.toml answers everything), and
+    the to-do ticks itself off; with Autofill alone it's filled in for you to
+    send; with neither, nothing opens. A fresh everreal mail's own button
+    still signs you in, so homefind opens that one through it (other forms on
+    the same everreal site follow a minute later, signed in by then). Your
+    phone hears when it's sent, or when it needs you. A form's to-do goes by
     itself when their mail says it came through ("Formularbestätigung";
     everreal's "Thank you … for the information you provided") or the
     application moves on, or with **✓ Done** (Undo for a moment after).

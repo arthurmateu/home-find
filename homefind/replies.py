@@ -27,6 +27,7 @@ import email
 import email.policy
 import email.utils
 import hashlib
+import html as html_lib
 import imaplib
 import json
 import logging
@@ -170,6 +171,20 @@ def everreal_link(text: str | None) -> str | None:
     return f"https://{found[1].lower()}{path}"
 
 
+MAGIC = re.compile(r"https://[\w-]+\.everreal\.co/accounts/auth/magic-link\?\S*\btoken=", re.I)
+
+
+def sign_in_of(hrefs: list[str]) -> str | None:
+    """An everreal mail's button, as it signs you in and takes you on (to the form it asks for, or the viewing's
+    times): its one-time sign-in link, from inside the click counter's (ct.everreal.co/CL0/<that, quoted once>/...).
+    Only the newest mail of theirs has one that still works (see EVERREAL), so it isn't kept."""
+    for h in hrefs:
+        inner = unquote(h.split("/CL0/", 1)[1].split("/", 1)[0]) if "/CL0/" in h else h
+        if MAGIC.match(inner) and EVERREAL.match(unquote(inner)):
+            return inner
+    return None
+
+
 def form_link(text: str | None) -> str | None:
     if link := everreal_link(text):
         return link
@@ -210,6 +225,45 @@ def immomio(store: Store, action: str | None, sender: str) -> tuple[str | None, 
     if not answered:
         return action, False  # no account yet: the sign-up is the to-do
     return IMMOMIO_LANDLORDS, email.utils.parseaddr(sender)[1].lower() in answered
+
+
+# The forms a mail asks you to fill in that the Firefox helper fills in (apply.user.js): everreal's (Adler, Core, ...;
+# the group is the listing in its address), Wohnungshelden's (Gewobag, berlinovo) and degewo's copy of that one.
+HELPED = re.compile(r"https://(?:[\w-]+\.everreal\.co/(?:app|candidates)/public/apply/([\w-]+)/applications/|"
+                    r"(?:app\.wohnungshelden|vermietung\.degewo)\.de/[^?#]*/property/application/form/)", re.I)
+FOLLOWED_KEPT = 500  # the forms opened by follow_ups that it remembers (meta followed), the latest
+
+
+def follow_ups(store: Store, found: list[dict]) -> list[dict]:
+    """Of the replies check just kept, the forms to open in Firefox for the helper to fill in as the mail comes in
+    (apply.Applier.follow_up): each one a new mail asks for, of those it fills in (HELPED), read within PUSH_HOURS of
+    coming in, for a flat you applied to that's still on; each form once, ever (meta followed: a RULES re-read or
+    a reminder doesn't open it again). [{key, url, ad, ids, sign_in}], `ids` the replies that asked for it and
+    `sign_in` the newest everreal mail's own button (sign_in_of): newest of all just read from that everreal site."""
+    followed = json.loads(store.meta_get("followed") or "[]")
+    newest = {}  # everreal site -> the newest mail just read from it, whose sign-in still works
+    for r in found:
+        if r.get("sign_in"):
+            host = r["sign_in"].split("/")[2].lower()
+            if host not in newest or r["at"] >= newest[host]["at"]:
+                newest[host] = r
+    out: dict[str, dict] = {}
+    for r in sorted(found, key=lambda r: r["at"]):
+        url = r.get("action")
+        helped = url and r["new"] and r["kind"] == "asks" and HELPED.match(url)
+        if not helped or url in followed or datetime.now() - datetime.fromisoformat(r["at"]) > timedelta(hours=PUSH_HOURS):
+            continue
+        rows = [row for key in r["flat"].keys if (row := store.row(key))]
+        if not any(row.status == "applied" or row.applied_at for row in rows) or \
+                any(row.stage in ("turned_down", "got_it", "withdrawn") for row in rows):
+            continue
+        f = out.setdefault(url, {"key": r["key"], "url": url, "ad": helped[1] or "", "ids": [], "sign_in": None})
+        f["ids"].append(r["id"])
+        if r.get("sign_in") and newest.get(r["sign_in"].split("/")[2].lower()) is r:
+            f["sign_in"] = r["sign_in"]
+    if out:
+        store.meta_set("followed", json.dumps([*followed, *out][-FOLLOWED_KEPT:]))
+    return list(out.values())
 
 
 def confirms(r: dict) -> bool:
@@ -325,6 +379,7 @@ class Mail:
     own: str             # its own words: no quotes, nor your message
     thread: str | None = None
     portal: bool = False
+    sign_in: str | None = None  # an everreal mail's own button: its one-time sign-in, on to the page (see sign_in_of)
 
 
 def _when(value: str | None) -> datetime:
@@ -335,8 +390,9 @@ def _when(value: str | None) -> datetime:
     return d.astimezone().replace(tzinfo=None) if d.tzinfo else d
 
 
-def _parts(msg) -> tuple[str, str, list[str]]:
-    """The mail's text, its HTML's, and its links (unquoted, so an ad's address inside a tracking link shows)."""
+def _parts(msg) -> tuple[str, str, list[str], list[str]]:
+    """The mail's text, its HTML's, and its links (unquoted, so an ad's address inside a tracking link shows), and
+    those links as they are."""
     plain, html = [], []
     for part in msg.walk():
         if part.is_multipart() or part.get_content_disposition() == "attachment":
@@ -349,8 +405,8 @@ def _parts(msg) -> tuple[str, str, list[str]]:
         except (LookupError, ValueError, AssertionError):
             content = (part.get_payload(decode=True) or b"").decode("latin-1", "replace")
         (plain if kind == "text/plain" else html).append(str(content))
-    links = [unquote(unquote(u)) for h in html for u in re.findall(r"""href\s*=\s*["']([^"']+)""", h, re.I)]
-    return "\n".join(plain), "\n".join(html), links
+    hrefs = [html_lib.unescape(u) for h in html for u in re.findall(r"""href\s*=\s*["']([^"']+)""", h, re.I)]
+    return "\n".join(plain), "\n".join(html), [unquote(unquote(u)) for u in hrefs], hrefs
 
 
 def _unquoted(text: str) -> str:
@@ -400,7 +456,7 @@ def parse(raw: bytes, mine: list[re.Pattern], thread: str | None = None) -> Mail
     mid = str(msg.get("message-id") or "").strip()
     if not mid:  # rare: one of its own, from what it is
         mid = "sha1:" + hashlib.sha1(raw[:20000]).hexdigest()
-    plain, html, links = _parts(msg)
+    plain, html, links, hrefs = _parts(msg)
     if len(plain.strip()) < 40 and html:  # a "view this mail in HTML" stub
         plain = ""
     text = plain or html_text(html)
@@ -409,7 +465,7 @@ def parse(raw: bytes, mine: list[re.Pattern], thread: str | None = None) -> Mail
     own = re.sub(r"\n\s*\n(\s*\n)+", "\n\n", re.sub(r"[ \t\xa0]+", " ", own)).strip()
     return Mail(id=mid, at=_when(msg.get("date")), sender=f"{name} <{address}>" if name and address else name or address,
                 address=address.lower(), subject=subject, hay="\n".join([subject, text, *links]), own=own, thread=thread,
-                portal=bool(PORTAL.search(address)))
+                portal=bool(PORTAL.search(address)), sign_in=sign_in_of(hrefs))
 
 
 # ---- which flat
@@ -835,7 +891,7 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
         if not automatic:  # the house's address, a mass viewing (told.py)
             told.learn(cfg, store, rows, f"{mail.hay}\n{mail.own}", k, mail.sender, mail.at, first or not fresh, notifier)
     said(f"{k} about {f.keys[0]}: {'; '.join(why)}")
-    return [{**reply, "flat": f, "new": new}]
+    return [{**reply, "flat": f, "new": new, "sign_in": mail.sign_in}]
 
 
 # ---- the payload's part, and ✕ on a card
@@ -958,8 +1014,8 @@ class _Idle:
 class Watcher:
     """Reads the mailbox as mail comes in (_Idle), and every `every_minutes` anyway, while --loop runs."""
 
-    def __init__(self, cfg: dict, notifier: Notifier | None = None, casa=None):
-        self.cfg, self.notifier, self.casa = cfg, notifier, casa
+    def __init__(self, cfg: dict, notifier: Notifier | None = None, casa=None, applier=None):
+        self.cfg, self.notifier, self.casa, self.applier = cfg, notifier, casa, applier
         self.said: str | None = None  # the problem last logged, so it's logged once
         self.idle = _Idle(cfg["replies"]) if cfg["replies"].get("idle", True) else None
         self.idle_said: str | None = ""  # the same for watching it ("": not watched yet)
@@ -979,6 +1035,11 @@ class Watcher:
             if self.said:
                 log.info("replies: reading the mailbox works again")
             self.said = None
+            if self.applier:  # a form a landlord's mail asks for: the helper fills it in (and sends it) by itself
+                try:
+                    self.applier.follow_up(store, follow_ups(store, found))
+                except Exception as e:  # noqa: BLE001
+                    log.warning("replies: couldn't open a form a mail asks for in Firefox (%s)", e)
             store.meta_set("replies_status", json.dumps({"checked": time.time(), "problem": None,
                                                           "live": bool(self.idle and self.idle.imap)}))
             from . import messenger
@@ -1021,10 +1082,11 @@ class Watcher:
             self.wait()
 
 
-def start(cfg: dict, notifier: Notifier | None = None, casa=None) -> Watcher | None:
-    """Starts reading the mailbox in the background, if [replies] has a user and password."""
+def start(cfg: dict, notifier: Notifier | None = None, casa=None, applier=None) -> Watcher | None:
+    """Starts reading the mailbox in the background, if [replies] has a user and password. `applier`
+    (apply.Applier): to open the forms new mails ask for, for the Firefox helper (follow_ups)."""
     if not enabled(cfg):
         return None
-    watcher = Watcher(cfg, notifier, casa)
+    watcher = Watcher(cfg, notifier, casa, applier)
     threading.Thread(target=watcher._run, name="replies", daemon=True).start()
     return watcher

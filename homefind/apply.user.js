@@ -936,10 +936,23 @@
     history.replaceState(history.state, "", location.href.replace(/#homefind=.*$/, ""));
     if (SITE === EVERREAL && !SITE.form.test(location.pathname)) {  // its sign-in, on the way to the form
       const note = "Sign in to everreal here (with the code they e-mail you, in this tab), and the form gets filled in then.";
-      say(note, "wait");
-      tell("ready", note);
+      // homefind opened their mail's own button, which signs you in (once) and goes on to the form by itself
+      const linked = /\/accounts\/auth\/magic-link/.test(location.pathname);
+      if (linked) {
+        say("Signing in with the button in everreal's mail…");
+        tell("filling", "Signing in to everreal with the button in their mail…");
+      } else {
+        say(note, "wait");
+        tell("ready", note);
+      }
       // `how` stays for the form, which this tab goes on to (kept in sessionStorage, should the page reload)
-      for (let i = 0; i < 1200 && !SITE.form.test(location.pathname); i++) await sleep(500);
+      for (let i = 0; i < 1200 && !SITE.form.test(location.pathname); i++) {
+        if (linked && i === 30) {  // still not there: the link didn't sign you in (a newer mail of theirs undid it)
+          say(note, "wait");
+          tell("ready", note);
+        }
+        await sleep(500);
+      }
       if (!SITE.form.test(location.pathname)) return;
       say("");
     }

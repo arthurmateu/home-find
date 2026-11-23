@@ -20,6 +20,11 @@ Three switches on the web page's Settings (SWITCHES) say what it does by itself:
 A form that asks for something apply.toml doesn't cover is never sent: it's left
 waiting for you.
 
+The forms a landlord's mail asks you to fill in once you've applied (everreal's for
+Adler, Core and the like, Wohnungshelden's, degewo's) are opened in Firefox as the
+mail comes in (replies.follow_ups, Applier.follow_up): sent by the helper with
+Autofill + send or Full auto on, filled in for you to send with Autofill alone.
+
 The userscript reports each step (POST /api/apply-report), which the cards show.
 """
 
@@ -32,6 +37,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 import tomllib
 from datetime import date
@@ -80,6 +86,7 @@ GONE_QUIET = {
     "captcha": (CAPTCHA_QUIET_SECONDS, "Firefox stopped asking about the security check: was its tab closed? "
                                        "Check the ad in Firefox before applying again."),
 }
+SIGNED_IN_SECONDS = 60  # follow_up: after opening an everreal form with the mail's sign-in, before opening others there
 CAPTCHA_MAX_BYTES = 400_000  # the security check's picture, as a data: URL (ImmoScout24's are a few kB)
 
 
@@ -254,6 +261,36 @@ class Applier:
         open_in_firefox(f"{listing.url}#homefind={'send' if send else 'auto'}&key={quote(listing.key, safe='')}",
                         self.opts.get("firefox") or "")
 
+    def follow_up(self, store: Store, forms: list[dict]) -> None:
+        """The forms landlords' mails just asked you to fill in, that the helper fills in (replies.follow_ups):
+        opened in Firefox for it, to send with Autofill + send or Full auto on (only once apply.toml answers
+        everything), to fill in for you to check and send with Autofill alone; not at all with neither. An everreal
+        form whose mail's button still signs you in (`sign_in`) opens through that, and the others on that everreal
+        site a minute later, signed in by then (each of its mails undoes the one before's sign-in)."""
+        sw = switches(store)
+        how = "send" if sw["send"] or sw["auto"] else "auto" if sw["fill"] else None
+        if not forms or not how:
+            return
+        if problem := self.problem():
+            log.warning("a mail asks for a form, but %s", problem)
+            return
+        hosts = {f["sign_in"].split("/")[2] for f in forms if f["sign_in"]}
+        now = [f for f in forms if f["sign_in"] or f["url"].split("/")[2] not in hosts]
+        later = [f for f in forms if f not in now]
+        for f in now:
+            self._follow(f, how)
+        if later:
+            threading.Timer(SIGNED_IN_SECONDS, lambda: [self._follow(f, how) for f in later]).start()
+
+    def _follow(self, form: dict, how: str) -> None:
+        key = form["key"]
+        log.info("a mail asks for a form: %s it (%s), %s", "sending" if how == "send" else "filling in", key, form["url"])
+        self.opened(key, auto=True, send=how == "send")
+        self.steps[key].update(note="Opening the form their mail asks for in Firefox…", follow=form["ids"])
+        where = f"&site=everreal&ad={quote(form['ad'], safe='')}" if form["ad"] else ""
+        open_in_firefox(f"{(form['sign_in'] or form['url']).split('#')[0]}#homefind={how}&key={quote(key, safe='')}{where}",
+                        self.opts.get("firefox") or "")
+
     def report(self, site: str, ad: str, body: dict, store: Store) -> str | None:
         """What the userscript says about an ad on `site` (`ad` as in the page's address, and the `key`
         homefind opened it with, if it did; see key_of): a step with a note (and `by` for sent: homefind
@@ -283,7 +320,9 @@ class Applier:
         s = self.steps[key] = {**before, "step": body["step"], "note": str(body.get("note") or ""), "at": time.time()}
         log.info("apply %s: %s", key, s["note"])
         listing = row.listing
-        if s["step"] == "sent":
+        if s.get("follow"):  # a form a landlord's mail asked for (follow_up): the flat's been applied to already
+            self._followed(s, key, listing, store)
+        elif s["step"] == "sent":
             by_homefind = body.get("by") == "homefind"
             if row.status != "applied" or by_homefind:
                 store.set_status(key, "applied", stamp(), "homefind" if by_homefind else None)
@@ -298,6 +337,21 @@ class Applier:
             self.notifier.push("Couldn't apply", f"{headline(listing)}: {s['note']}", listing.url, warn=True,
                                key=listing.key)
         return key
+
+    def _followed(self, s: dict, key: str, listing, store: Store) -> None:
+        if s["step"] == "sent":
+            store.tick(s["follow"], True)  # its to-do on the Applied tab
+            if s.get("pushed") != "sent":
+                self.notifier.push(f"✓ Form sent · {headline(listing)}",
+                                   f"homefind filled in and sent the form their mail asked for: {listing.title}",
+                                   listing.url, key=listing.key)
+        elif s["step"] in ("ready", "failed") and s.get("pushed") != s["step"]:
+            title = "✍ Over to you in Firefox" if s["step"] == "ready" else "Couldn't fill in the form"
+            self.notifier.push(f"{title} · {headline(listing)}", f"The form their mail asked for: {s['note']}",
+                               listing.url, warn=s["step"] == "failed", key=listing.key)
+        else:
+            return
+        s["pushed"] = s["step"]
 
     # ---- a security check (ImmoScout24's: characters from a picture) in place of the form once it's sent. The
     # userscript sends the picture, and then asks every few seconds whether it's been answered (answer_for); you
