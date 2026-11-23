@@ -19,7 +19,8 @@ wanted_rooms = 2             # fewer (1, 1.5): a tier down (Good, not Match), wi
 have_wbs = false             # true = keep listings that need a Wohnberechtigungsschein
 coop_member = false          # true = keep co-op offers marked "members only"
 reject_furnished = true      # furnished in Berlin ≈ temporary + overpriced
-include_senior_housing = false  # "Wohnen ab 50/60", Seniorenwohnungen
+include_senior_housing = false  # "Wohnen ab 50/60", Seniorenwohnungen (not "ideal für Senioren")
+include_student_housing = false  # Studentenwohnheim, "nur für Studierende" (not "ideal für Studenten")
 # Nebenkosten + Heizung, to estimate the warm rent when only the cold rent is given: extra_costs_base
 # plus extra_costs_per_sqm a m² (~140 € for 30 m², ~180 € for 45, ~225 € for 60, ~265 € for 75). Fitted
 # in Nov 2026 to ~460 ads on the open market that gave both (the municipal landlords' always do): half

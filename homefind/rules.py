@@ -60,6 +60,7 @@ REASONS = {
     "wbs": "WBS required",
     "members": "Co-op members only",
     "senior": "Senior housing",
+    "student": "Student housing",
     "scam": "Looks like a scam",
     "photos": "No photos",
     "district": "Title names another district",
@@ -159,8 +160,37 @@ BERLIN_PLACES = [
     "Malchow", "Wartenberg", "Reinickendorf", "Tegel", "Wittenau", "Märkisches Viertel", "Lübars", "Waidmannslust",
     "Hermsdorf", "Frohnau", "Heiligensee", "Konradshöhe", "Borsigwalde",
 ]
-SENIOR = _rx(r"\b(wohnen )?ab (50|55|60|65|70) jahren?\b|senioren(wohnung|wohnen|wohnanlage|residenz)|betreutes wohnen"
-             r"|\bfür senior(en|innen)\b")
+# Housing kept for seniors or students (only_for weeds out "ideal für Senioren", "auch für Studenten geeignet").
+# "Senior" and "student" are prefixes, for Senior:innen, Seniorinnen, Student*innen, Studierende.
+_ONLY = r"\b(nur|ausschließlich|exklusiv|speziell|vorbehalten) (für|an) (die |unsere )?"
+SENIOR = _rx(r"\b(wohnen )?ab (50|55|60|65|70) jahren?\b|mindestalter|\b\d{2}\. lebensjahr (vollendet|erreicht)"
+             r"|mindestens (50|55|60|65|70) jahre|senioren(wohnung|wohnen|wohnanlage|residenz|wohnhaus|haus|heim)"
+             r"|betreutes wohnen|service-?wohnen|senior (living|housing|residence)|\bfür senior"
+             rf"|{_ONLY}(senior|ältere)|auf (die bedürfnisse (von |der )?)?(senior|ältere)\S* (zugeschnitten|ausgerichtet)")
+STUDENT = _rx(r"(student\w*|studierenden)(wohnheim|wohnanlage|apartment|appartement|wohnung|haus)|\bwohnheim(platz|zimmer)?\b"
+              r"|immatrikulations?bescheinigung|studienbescheinigung|immatrikuliert|student (housing|residence|dorm)"
+              r"|students only|(only|exclusively) (for|to) students|\bfür (student|studierende)"
+              rf"|{_ONLY}(student|studierende)|auf (die bedürfnisse (von |der )?)?(student|studierende)\S* (zugeschnitten|ausgerichtet)")
+_JUST_SUITS_BEFORE = re.compile(r"\b(ideal|geeignet|eignet|perfekt|optimal|bestens|empfehlenswert|interessant|attraktiv"
+                                r"|vorrangig|bevorzugt|gerne?\b|lage\b|auch\b|ggf|gegebenenfalls|falls|davon \d+)[^.!?\n]*$")
+_JUST_SUITS_AFTER = re.compile(r"^\S*\s+(\S+\s+){0,2}(geeignet|eignet|eignen|ideal|interessant|attraktiv|perfekt|optimal)"
+                               r"|^\S*\s*\((bei|für|falls) ")  # "Immatrikulationsbescheinigung (bei Studenten)"
+
+
+def only_for(rx: re.Pattern, s: str) -> bool:
+    """The flat is kept for that group, not just said to suit it: "Seniorenwohnung", "nur für Studierende",
+    "auf die Bedürfnisse von Senior:innen zugeschnitten"; not "ideal für Senioren", "für Studenten geeignet",
+    "auch als Seniorenwohnung", "ein Quartier mit 1.000 Wohnungen, davon 78 speziell für Senior:innen"."""
+    for m in rx.finditer(s):
+        before, after = s[max(0, m.start() - 40): m.start()].lower(), s[m.end(): m.end() + 40].lower()
+        if _JUST_SUITS_BEFORE.search(before) or _JUST_SUITS_AFTER.search(after):
+            continue
+        if m.group().lower().startswith("für") and re.match(r"\w*\s*:", after):  # "Für Studenten: ist möglich, wenn ..."
+            continue
+        return True
+    return False
+
+
 NACHMIETER = _rx(r"nachmieter")
 ABLOESE = _rx(r"ablöse|abstandszahlung|\babstand\b|\d{3,5} ?(€|euro) für (die |das |den )?\(?"
               r"(möbel|küche|einbauküche|couch|coach|sofa|bett|einrichtung)"
@@ -465,8 +495,10 @@ def _evaluate(listing: Listing, cfg: dict, final: bool, precheck: bool = False) 
         v.reject("temporary / sublet", "temporary")
     elif mentions_sublet(desc):
         v.reject("sublet: the lease would be with the tenant, not the landlord", "temporary")
-    if SENIOR.search(blob) and not s["include_senior_housing"]:
+    if not s["include_senior_housing"] and only_for(SENIOR, blob):
         v.reject("senior housing (age-restricted)", "senior")
+    if not s["include_student_housing"] and only_for(STUDENT, blob):
+        v.reject("student housing", "student")
     if sig.get("furnished") or FURNISHED.search(blob):
         if s["reject_furnished"]:
             v.reject("furnished (in Berlin nearly always short-term and overpriced)", "furnished")
