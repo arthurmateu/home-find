@@ -147,6 +147,16 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .captcha { display: grid; gap: 6px; margin: 0; }
 .captcha img { width: 100%; max-width: 320px; border-radius: 6px; border: 1px solid var(--line); background: #fff; image-rendering: auto; }
 .captcha form { display: flex; gap: 6px; max-width: 320px; }
+/* A picture puzzle (ImmoScout24's "Die Taschen auswählen"): its tiles, tapped on the picture. */
+.captcha form[data-grid] { flex-direction: column; }
+.captcha form[data-grid] .row { display: flex; gap: 6px; }
+.captcha .tiles { position: relative; width: 100%; max-width: 320px; line-height: 0; }
+.captcha .tiles img { display: block; }
+.captcha .tile { position: absolute; margin: 0; padding: 0; border: 3px solid transparent; border-radius: 4px; background: transparent;
+                 cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.captcha .tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.captcha .tile.on::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; line-height: 22px;
+                           border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; }
 .captcha input { flex: 1; min-width: 0; font: inherit; font-size: 18px; letter-spacing: .08em; padding: 6px 8px; border-radius: 8px;
                  border: 1px solid var(--line); background: var(--card); color: var(--ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -810,15 +820,34 @@ const captchaDrafts = new Map();  // listing key -> what's typed in its box
 function captchaBox(l, a) {
   const c = a.captcha;
   if (c.answered) return `<p class="applying">${esc(a.note)}</p>`;
+  if (c.grid) return puzzleBox(l, a);
   return `<div class="captcha"><p class="applying wait">${esc(a.note)}</p>` +
     `<img src="${esc(c.image)}" alt="The security check's picture">` +
     `<form data-captcha><input name="answer" aria-label="The characters in the picture" autocomplete="off" autocapitalize="off" ` +
     `autocorrect="off" spellcheck="false" enterkeyhint="send" value="${esc(captchaDrafts.get(l.key) || "")}">` +
     `<button class="btn on" type="submit">Send</button></form></div>`;
 }
-const typingCaptcha = () => !!document.activeElement?.closest?.("form[data-captcha]");
-async function answerCaptcha(key, answer) {
-  put(key, { applying: { ...byKey.get(key).applying, note: "Typing it in, in Firefox…",
+// A picture puzzle in place of the ad: the picture with its tiles to tap (what you've tapped survives redrawing,
+// until a new picture comes), then Confirm; or another puzzle.
+const puzzlePicks = new Map();  // listing key -> {image, tiles: Set of tile numbers}
+function picksOf(key, image) {
+  let p = puzzlePicks.get(key);
+  if (!p || p.image !== image) puzzlePicks.set(key, p = { image, tiles: new Set() });
+  return p.tiles;
+}
+function puzzleBox(l, a) {
+  const c = a.captcha, picked = picksOf(l.key, c.image);
+  const pct = (v) => `${(v * 100).toFixed(2)}%`;
+  return `<div class="captcha"><p class="applying wait">${esc(a.note)}</p>` +
+    `<form data-captcha data-grid><div class="tiles"><img src="${esc(c.image)}" alt="${esc(c.grid.prompt || "The puzzle's pictures")}">` +
+    c.grid.cells.map(([x, y, w, h], i) => `<button type="button" class="tile${picked.has(i + 1) ? " on" : ""}" data-tile="${i + 1}" ` +
+      `aria-pressed="${picked.has(i + 1)}" aria-label="Picture ${i + 1}" style="left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}"></button>`).join("") +
+    `</div><div class="row"><button class="btn on" type="submit" value="pick">Confirm</button>` +
+    `<button class="btn" type="submit" value="new" title="A different puzzle, if these pictures are hard to tell apart">New puzzle</button></div></form></div>`;
+}
+const typingCaptcha = () => !!document.activeElement?.closest?.("form[data-captcha]:not([data-grid])");
+async function answerCaptcha(key, answer, note = "Typing it in, in Firefox…") {
+  put(key, { applying: { ...byKey.get(key).applying, note,
                          captcha: { ...byKey.get(key).applying.captcha, answered: true } } });
   captchaDrafts.delete(key);
   refresh();
@@ -2264,13 +2293,29 @@ $("grid").addEventListener("submit", (e) => {
   const form = e.target.closest("form[data-captcha]");
   if (!form) return;
   e.preventDefault();
+  const key = form.closest("[data-key]").dataset.key;
+  if (form.dataset.grid !== undefined) {
+    const tiles = [...picksOf(key, byKey.get(key).applying.captcha.image)].sort((a, b) => a - b);
+    const answer = e.submitter?.value === "new" ? "new" : tiles.join(",") || "none";
+    puzzlePicks.delete(key);
+    return answerCaptcha(key, answer, answer === "new" ? "Getting a new puzzle in Firefox…" : "Picking them in Firefox…");
+  }
   const answer = form.elements.answer.value.trim();
-  if (answer) answerCaptcha(form.closest("[data-key]").dataset.key, answer);
+  if (answer) answerCaptcha(key, answer);
 });
 $("grid").addEventListener("change", (e) => {
   if (e.target.dataset.act === "stage") setStage(e.target.closest("[data-key]").dataset.key, e.target.value || null);
 });
 $("grid").addEventListener("click", (e) => {
+  const tile = e.target.closest("button[data-tile]");
+  if (tile) {  // a picture puzzle's tile, tapped (see puzzleBox)
+    const key = tile.closest("[data-key]").dataset.key, n = Number(tile.dataset.tile);
+    const picked = picksOf(key, byKey.get(key).applying.captcha.image);
+    picked.has(n) ? picked.delete(n) : picked.add(n);
+    tile.classList.toggle("on", picked.has(n));
+    tile.setAttribute("aria-pressed", picked.has(n));
+    return;
+  }
   const el = e.target.closest("[data-act]");
   if (!el) return;
   if (el.dataset.act === "tshut") {  // a group on the Applied tab, opened or shut

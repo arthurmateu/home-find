@@ -168,6 +168,19 @@ def open_in_firefox(url: str, configured: str = "") -> None:
     open_browser(url)
 
 
+def _grid(grid) -> dict | None:
+    """A picture puzzle's tiles from the userscript, checked: {prompt, cells: [[left, top, width, height], ...]}
+    as fractions of the picture, in the puzzle's own order. None if it isn't one."""
+    if not isinstance(grid, dict) or not isinstance(grid.get("cells"), list) or not 1 <= len(grid["cells"]) <= 25:
+        return None
+    cells = []
+    for c in grid["cells"]:
+        if not (isinstance(c, list) and len(c) == 4 and all(isinstance(v, (int, float)) and -0.01 <= v <= 1.01 for v in c)):
+            return None
+        cells.append([round(float(v), 4) for v in c])
+    return {"prompt": str(grid.get("prompt") or "")[:200], "cells": cells}
+
+
 class Applier:
     """Where each application is at (for the cards), Full auto, and what the userscript reports."""
 
@@ -189,7 +202,8 @@ class Applier:
         if s and s["step"] == "captcha":
             c = s["captcha"]
             return {"step": "captcha", "note": s["note"], "at": s["at"],
-                    "captcha": {"image": c["image"], "wrong": c["wrong"], "answered": c["answered"]}}
+                    "captcha": {"image": c["image"], "wrong": c["wrong"], "answered": bool(c["answered"]),
+                                "grid": c.get("grid")}}
         return s and {k: s[k] for k in ("step", "note", "at")}
 
     def busy(self) -> bool:
@@ -281,7 +295,9 @@ class Applier:
     # ---- a security check (ImmoScout24's: characters from a picture) in place of the form once it's sent. The
     # userscript sends the picture, and then asks every few seconds whether it's been answered (answer_for); you
     # answer on the flat's card (answer), on the PC or the phone, and it types that in. A wrong answer brings a
-    # new picture, which comes the same way.
+    # new picture, which comes the same way. A bot check in place of the ad (ImmoScout24's AWS WAF puzzle, "Die
+    # Taschen auswählen") comes the same way with a `grid`: where its tiles are on the picture (fractions of it),
+    # and the answer is the tiles you tapped ("1,5,9"), "none", or "new" for another puzzle.
     def _captcha(self, key: str, listing, body: dict) -> None:
         now, src, image = time.time(), str(body.get("src") or "")[:500], body.get("image")
         before = self.steps.get(key, {"auto": False, "send": False})
@@ -291,11 +307,13 @@ class Applier:
             return
         if not (isinstance(image, str) and image.startswith("data:image/") and len(image) <= CAPTCHA_MAX_BYTES):
             return  # a new picture comes with its image
-        wrong = bool(c and c["answered"])
-        note = ("That wasn't it: here's a new picture." if wrong
+        grid = _grid(body.get("grid"))
+        wrong = bool(c and c["answered"] and c["answered"] != "new")
+        note = ((f"That wasn't it. A new puzzle: „{grid['prompt']}“." if grid and grid["prompt"] else
+                 "That wasn't it: here's a new puzzle." if grid else "That wasn't it: here's a new picture.") if wrong
                 else str(body.get("note") or "A security check before it's sent: type in the characters from the picture."))
         self.steps[key] = {**before, "step": "captcha", "note": note, "at": now, "heard": now,
-                           "captcha": {"src": src, "image": image, "wrong": wrong, "answered": False}}
+                           "captcha": {"src": src, "image": image, "wrong": wrong, "answered": False, "grid": grid}}
         self.answers.pop(key, None)
         log.info("apply %s: %s", key, "security check: a new picture, the answer was wrong" if wrong else "security check")
         if not c:
@@ -307,8 +325,13 @@ class Applier:
         s = self.steps.get(key)
         if not s or s["step"] != "captcha":
             return False
-        s["captcha"]["answered"] = True
-        s.update(note="Typing it in, in Firefox…", at=time.time())
+        grid = s["captcha"].get("grid")
+        if grid and not (text in ("none", "new") or re.fullmatch(r"\d+(,\d+)*", text)
+                         and all(1 <= int(n) <= len(grid["cells"]) for n in text.split(","))):
+            return False
+        s["captcha"]["answered"] = text if grid else True
+        s.update(note=("Getting a new puzzle in Firefox…" if text == "new" else "Picking them in Firefox…") if grid
+                 else "Typing it in, in Firefox…", at=time.time())
         self.answers[key] = {"src": s["captcha"]["src"], "answer": text}
         log.info("apply %s: security check answered", key)
         return True

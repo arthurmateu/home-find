@@ -697,7 +697,9 @@
     let last = "", sent = 0;
     const started = Date.now();
     const timer = setInterval(() => {
-      if (there() || !botCheck() || sent >= 8 || Date.now() - started > 10 * 60 * 1000) return clearInterval(timer);
+      if (there() || !botCheck() || Date.now() - started > 30 * 60 * 1000) return clearInterval(timer);
+      relayWall();
+      if (sent >= 8) return;
       let wall;
       try { wall = describeWall(); } catch (e) { wall = { error: String(e) }; }
       const sig = JSON.stringify(wall.items?.map((it) => [it.tag, it.class, it.src, it.text, it.bg]) ?? wall);
@@ -705,7 +707,65 @@
       last = sig;
       sent++;
       report("wall", { url: location.href, wall });
-    }, 3000);
+    }, 2000);
+  }
+  // ImmoScout24's AWS WAF puzzle ("Die Taschen auswählen"): its 3×3 pictures are one canvas in <awswaf-captcha>'s
+  // shadow root, with a checkbox button ("Bild 1"…) over each tile and "Bestätigen" under them. The canvas goes to
+  // homefind with where the tiles are on it, like the security check's picture (relayCheck); the tiles you tap on
+  // the flat's card come back, and get picked here and confirmed. A wrong pick brings a new puzzle, sent the same way.
+  const fnv = (str) => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+  const wallRelay = { busy: false, sent: null, answered: null };
+  function wallPuzzle() {
+    const root = document.querySelector("awswaf-captcha")?.shadowRoot;
+    const canvas = root?.querySelector(".amzn-captcha-problem canvas");
+    const cells = root ? [...root.querySelectorAll(".amzn-grid-cell")] : [];
+    if (!canvas || !cells.length || !shown(canvas) || !canvas.width) return null;
+    return { root, canvas, cells, prompt: textOf(root.querySelector("#amzn-grid-instructions")),
+             verify: root.querySelector("#amzn-btn-verify-internal"), refresh: root.querySelector("#amzn-btn-refresh-internal") };
+  }
+  const ticked = (cell) => cell.getAttribute("aria-checked") === "true";
+  async function relayWall() {
+    if (wallRelay.busy || !ref()) return;
+    wallRelay.busy = true;
+    try {
+      const p = wallPuzzle();
+      if (!p || p.cells.some(ticked)) return;  // not a picture grid, or being picked (the ticks are drawn on the canvas)
+      let image;
+      try { image = p.canvas.toDataURL("image/jpeg", 0.9); } catch { return; }  // a canvas it may not read
+      const src = `awswaf:${fnv(image)}`;
+      const at = p.canvas.getBoundingClientRect();
+      const body = { ...ref(), step: "captcha", src,
+                     note: `${SITE.name} wants to know you're not a robot first${p.prompt ? `: „${p.prompt}“` : ""}. Tap those pictures, then Confirm.`,
+                     grid: { prompt: p.prompt, cells: p.cells.map((c) => {
+                       const r = c.getBoundingClientRect();
+                       return [(r.left - at.left) / at.width, (r.top - at.top) / at.height, r.width / at.width, r.height / at.height];
+                     }) } };
+      if (src !== wallRelay.sent) body.image = image;
+      const said = await call("POST", "/api/apply-report", body);
+      wallRelay.sent = src;
+      if (!said?.answer || said.src !== src || wallRelay.answered === src) return;
+      wallRelay.answered = src;
+      if (said.answer === "new") {
+        say("Getting a new puzzle for homefind…");
+        p.refresh?.click();
+        return;
+      }
+      say("Picking the pictures from homefind…");
+      const want = said.answer === "none" ? [] : said.answer.split(",").map((n) => p.cells[Number(n) - 1]).filter(Boolean);
+      for (const cell of want) {
+        if (!ticked(cell)) cell.click();
+        await sleep(250 + Math.random() * 250);
+      }
+      if (want.some((cell) => !ticked(cell))) {  // it didn't take the clicks
+        const note = `Couldn't pick the pictures in Firefox: pass ${SITE.name}'s check there, and the form gets filled in then.`;
+        say(note, "wait");
+        return tell("ready", note);
+      }
+      await sleep(300);
+      p.verify?.click();
+    } catch { /* homefind away for a moment: asked again in a bit */ } finally {
+      wallRelay.busy = false;
+    }
   }
 
   // ---- the form was sent (by you, or by `run`): it went through once the site says so, or the form

@@ -427,10 +427,12 @@ another). If a field doesn't get filled in, `data/apply-last.json` lists every
 field the last form had, with its label as the helper read it: that's the label
 to use in `apply.toml`.
 
-When a site puts a bot check in place of an ad homefind opened (a grid of
-pictures, "select all hats"), `data/botwall-last.json` keeps how the last few
-were built: their elements, frames, pictures and texts, so the check can be
-relayed to the flat's card like ImmoScout24's security check.
+ImmoScout24's "Ich bin kein Roboter" puzzle in place of an ad homefind opened
+(AWS WAF's grid of pictures, "Die Taschen auswählen") comes to the flat's card
+the same way: a push, then the pictures to tap, Confirm (or New puzzle); the
+helper picks them in Firefox and confirms, and fills in the form once the ad is
+there. Any bot check in place of an ad also leaves how it was built (elements,
+frames, pictures, texts) in `data/botwall-last.json`, the last 8 of them.
 
 ## Replies
 
