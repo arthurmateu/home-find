@@ -494,7 +494,10 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/apply-report":
                 found = self.applier.report(body["site"], body["ad"], body, store)
                 if body["step"] == "captcha":  # the helper, at a security check: has it been answered?
-                    said = (found and self.applier.answer_for(found, str(body.get("src") or ""))) or {}
+                    src = str(body.get("src") or "")
+                    said = (found and self.applier.answer_for(found, src)) or {}
+                    if found and not said and not self.applier.has_picture(found, src):
+                        said = {"again": True}  # homefind restarted (or moved on): the picture once more
                     return self._send(200 if found else 404, json.dumps(said).encode(), "application/json; charset=utf-8")
                 self._changed()  # it may have just been sent
                 return self._send(204 if found else 404)

@@ -309,7 +309,7 @@ class Applier:
             return  # a new picture comes with its image
         grid = _grid(body.get("grid"))
         wrong = bool(c and c["answered"] and c["answered"] != "new")
-        note = ((f"That wasn't it. A new puzzle: „{grid['prompt']}“." if grid and grid["prompt"] else
+        note = ((f"That wasn't it. A new puzzle: tap the pictures of „{grid['prompt']}“." if grid and grid["prompt"] else
                  "That wasn't it: here's a new puzzle." if grid else "That wasn't it: here's a new picture.") if wrong
                 else str(body.get("note") or "A security check before it's sent: type in the characters from the picture."))
         self.steps[key] = {**before, "step": "captcha", "note": note, "at": now, "heard": now,
@@ -335,6 +335,11 @@ class Applier:
         self.answers[key] = {"src": s["captcha"]["src"], "answer": text}
         log.info("apply %s: security check answered", key)
         return True
+
+    def has_picture(self, key: str, src: str) -> bool:
+        """`key`'s security check at `src` is on its card (not after a restart, or a step that took its place)."""
+        s = self.steps.get(key)
+        return bool(s and s["step"] == "captcha" and s["captcha"]["src"] == src)
 
     def answer_for(self, key: str, src: str) -> dict | None:
         """The answer to the picture at `src`, once: for the userscript to type in."""

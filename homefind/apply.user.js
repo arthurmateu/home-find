@@ -638,7 +638,7 @@
         if (!body.image) return;
       }
       const said = await call("POST", "/api/apply-report", body);
-      relay.sent = src;
+      relay.sent = said?.again ? null : src;
       if (!said?.answer || said.src !== src || relay.answered === src) return;
       const form = img.closest("form");
       const box = form?.querySelector('input[name="userAnswer"], input:not([type=hidden])');
@@ -714,18 +714,20 @@
   // homefind with where the tiles are on it, like the security check's picture (relayCheck); the tiles you tap on
   // the flat's card come back, and get picked here and confirmed. A wrong pick brings a new puzzle, sent the same way.
   const fnv = (str) => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
-  const wallRelay = { busy: false, sent: null, answered: null };
+  const wallRelay = { busy: false, sent: null, answered: null, stuck: false };
   function wallPuzzle() {
     const root = document.querySelector("awswaf-captcha")?.shadowRoot;
     const canvas = root?.querySelector(".amzn-captcha-problem canvas");
     const cells = root ? [...root.querySelectorAll(".amzn-grid-cell")] : [];
     if (!canvas || !cells.length || !shown(canvas) || !canvas.width) return null;
-    return { root, canvas, cells, prompt: textOf(root.querySelector("#amzn-grid-instructions")),
+    // What to pick: the word it underlines ("Die Taschen", "the bags"), else the whole line.
+    const ask = root.querySelector("#amzn-grid-instructions");
+    return { root, canvas, cells, prompt: textOf(ask?.querySelector("em")) || textOf(ask),
              verify: root.querySelector("#amzn-btn-verify-internal"), refresh: root.querySelector("#amzn-btn-refresh-internal") };
   }
   const ticked = (cell) => cell.getAttribute("aria-checked") === "true";
   async function relayWall() {
-    if (wallRelay.busy || !ref()) return;
+    if (wallRelay.busy || wallRelay.stuck || !ref()) return;
     wallRelay.busy = true;
     try {
       const p = wallPuzzle();
@@ -735,14 +737,14 @@
       const src = `awswaf:${fnv(image)}`;
       const at = p.canvas.getBoundingClientRect();
       const body = { ...ref(), step: "captcha", src,
-                     note: `${SITE.name} wants to know you're not a robot first${p.prompt ? `: „${p.prompt}“` : ""}. Tap those pictures, then Confirm.`,
+                     note: `${SITE.name} wants to know you're not a robot first. Tap ${p.prompt ? `the pictures of „${p.prompt}“` : "the right pictures"}, then Confirm.`,
                      grid: { prompt: p.prompt, cells: p.cells.map((c) => {
                        const r = c.getBoundingClientRect();
                        return [(r.left - at.left) / at.width, (r.top - at.top) / at.height, r.width / at.width, r.height / at.height];
                      }) } };
       if (src !== wallRelay.sent) body.image = image;
       const said = await call("POST", "/api/apply-report", body);
-      wallRelay.sent = src;
+      wallRelay.sent = said?.again ? null : src;
       if (!said?.answer || said.src !== src || wallRelay.answered === src) return;
       wallRelay.answered = src;
       if (said.answer === "new") {
@@ -756,7 +758,8 @@
         if (!ticked(cell)) cell.click();
         await sleep(250 + Math.random() * 250);
       }
-      if (want.some((cell) => !ticked(cell))) {  // it didn't take the clicks
+      if (want.some((cell) => !ticked(cell))) {  // it didn't take the clicks: it's yours to pass in Firefox
+        wallRelay.stuck = true;
         const note = `Couldn't pick the pictures in Firefox: pass ${SITE.name}'s check there, and the form gets filled in then.`;
         say(note, "wait");
         return tell("ready", note);
