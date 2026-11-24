@@ -726,7 +726,7 @@
   function watchWall(there) {
     let last = "", sent = 0;
     const started = Date.now();
-    const timer = setInterval(() => {
+    const tick = () => {
       if (there() || !botCheck() || Date.now() - started > 30 * 60 * 1000) return clearInterval(timer);
       relayWall();
       if (sent >= 8) return;
@@ -737,7 +737,9 @@
       last = sig;
       sent++;
       report("wall", { url: location.href, wall });
-    }, 2000);
+    };
+    const timer = setInterval(tick, 1000);  // also how soon your picks on the card come back
+    tick();
   }
   // ImmoScout24's AWS WAF puzzle ("Die Taschen auswählen"): its 3×3 pictures are one canvas in <awswaf-captcha>'s
   // shadow root, with a checkbox button ("Bild 1"…) over each tile and "Bestätigen" under them. The canvas goes to
@@ -958,7 +960,8 @@
     }
     const there = () => messageBox() || bareForm() || opener() || formPage();
     // The page may still be drawing it. By the clock: in a tab behind others, timers fire once a second at most.
-    for (const end = Date.now() + 10000; Date.now() < end && !there() && !takenDown();) await sleep(250);
+    // A picture puzzle in its place goes to homefind straight away (no ad comes before it's passed).
+    for (const end = Date.now() + 10000; Date.now() < end && !there() && !takenDown() && !wallPuzzle();) await sleep(250);
     if (!there() && botCheck()) {  // `how` stays for the ad, which comes once you've passed it
       const note = `${SITE.name} wants to know you're not a robot: pass its check in Firefox, and the form gets filled in then.`;
       say(note, "wait");

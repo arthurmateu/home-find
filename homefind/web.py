@@ -38,6 +38,7 @@ STATUSES = (None, "applied", "hidden")
 STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it", "withdrawn")  # how far an application got
 PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items()}
 # Only for the Firefox helper, on this PC: never answered for the phone (your profile from apply.toml above all).
+WAIT_SECONDS = 25  # /api/apply-wait's longest answer: well under nginx's 60 s, on the phone's way here
 HELPER_ONLY = {"/homefind.user.js", "/api/apply-profile", "/api/is24-sync", "/api/apply-hello",
                "/api/apply-report", "/api/is24-messages"}
 # A flat on several sites: its card shows and opens the first of these sites' ads that's online. berlinovo's own
@@ -290,6 +291,14 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/listings", "/api/checks"):  # /api/checks: polled every few seconds while a check runs
             data = self._read(listings=path == "/api/listings")
             return self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        if self.applier and path == "/api/apply-wait":
+            # The page, waiting to hear of an application that moved on (one Full auto started, a security check
+            # that came up): answers as soon as one does, else after WAIT_SECONDS, with where they're all at now.
+            since = parse_qs(urlsplit(self.path).query).get("since", [""])[0]
+            end = time.monotonic() + WAIT_SECONDS
+            while (now := self.applier.changes()) == since and time.monotonic() < end:
+                time.sleep(0.3)
+            return self._send(200, json.dumps({"since": now}).encode(), "application/json; charset=utf-8")
         if self.applier and path == "/homefind.user.js":  # the Firefox helper, for Tampermonkey to install
             with self._store() as store:
                 script = apply.userscript(self.cfg, store)

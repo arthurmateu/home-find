@@ -2497,6 +2497,21 @@ markTab();
 prefs.set("lastSeen", data.listings.reduce((m, l) => (l.first_seen > m ? l.first_seen : m), ""));
 setInterval(poll, 60000);
 setInterval(renderStatus, 20000);  // "3 min ago" moves on
+// homefind answers this as soon as an application moves on (one Full auto opened, a security check that came up
+// in Firefox), so its card does too, without waiting for the next poll.
+async function waitForApply(since = "") {
+  let next = since;
+  try {
+    const r = await fetch(`/api/apply-wait?since=${encodeURIComponent(since)}`, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    next = (await r.json()).since;
+    if (since && next !== since) await poll();
+  } catch {
+    await new Promise((done) => setTimeout(done, 10000));  // homefind away for a moment
+  }
+  waitForApply(next);
+}
+if (data.apply) waitForApply();
 if (busy()) watchCheck();
 if (data.listings.some(applyActive)) poll();
 window.started = true;  // see the script before this one

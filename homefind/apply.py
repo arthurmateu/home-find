@@ -217,6 +217,12 @@ class Applier:
                                 "grid": c.get("grid")}}
         return s and {k: s[k] for k in ("step", "note", "at")}
 
+    def changes(self) -> str:
+        """Where every application is at, in short: it changes whenever a card's would (see /api/apply-wait)."""
+        now = [(k, s and (s["step"], s["at"], s["note"], (s.get("captcha") or {}).get("answered")))
+               for k in sorted(self.steps) for s in [self.step(k)]]
+        return hashlib.sha1(json.dumps(now, default=str).encode()).hexdigest()[:12]
+
     def busy(self) -> bool:
         """An application is under way: on its way (opening, filling in, sending; see GONE_QUIET) or waiting
         for you to send it, since less than ACTIVE_SECONDS. Restarting homefind now would lose track of it."""
