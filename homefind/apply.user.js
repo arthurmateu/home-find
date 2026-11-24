@@ -949,9 +949,11 @@
       }
       // Their link stops first on a page of one button ("Continue your inquiry … This keeps the link in your
       // email safe": a mail scanner opening it doesn't use it up), which it presses: a page with nothing to type in.
+      // (It has a text field for bots to fill in, hidden from people: aria-hidden, out of the tab order.)
       let pressed = 0;
+      const forPeople = (el) => shown(el) && el.tabIndex >= 0 && !el.closest("[aria-hidden=true]");
       const onward = () => {
-        if (document.querySelector("input:not([type=hidden]), textarea")) return null;  // the sign-in itself
+        if ([...document.querySelectorAll("input:not([type=hidden]), textarea")].some(forPeople)) return null;  // the sign-in itself
         const buttons = [...document.querySelectorAll("button, [role=button], input[type=submit]")]
           .filter((b) => shown(b) && !b.disabled);
         return buttons.length === 1 && /^(continue|weiter|fortfahren)$/i.test(textOf(buttons[0]) || buttons[0].value) ? buttons[0] : null;
