@@ -189,7 +189,37 @@ def _grid(grid) -> dict | None:
         if not (isinstance(c, list) and len(c) == 4 and all(isinstance(v, (int, float)) and -0.01 <= v <= 1.01 for v in c)):
             return None
         cells.append([round(float(v), 4) for v in c])
-    return {"prompt": str(grid.get("prompt") or "")[:200], "cells": cells}
+    return {"prompt": puzzle_word(str(grid.get("prompt") or "")[:200]), "cells": cells}
+
+
+# What an AWS WAF puzzle asks for, in English: it comes in German ("Die Stühle"), whatever the page's language.
+PUZZLE_WORDS = {
+    "taschen": "bags", "handtaschen": "handbags", "rucksäcke": "backpacks", "koffer": "suitcases", "stühle": "chairs",
+    "sessel": "armchairs", "sofas": "sofas", "betten": "beds", "tische": "tables", "lampen": "lamps",
+    "kissen": "pillows", "vorhänge": "curtains", "spiegel": "mirrors", "uhren": "clocks", "hüte": "hats",
+    "mützen": "caps", "schuhe": "shoes", "handschuhe": "gloves", "brillen": "glasses", "regenschirme": "umbrellas",
+    "eimer": "buckets", "körbe": "baskets", "flaschen": "bottles", "tassen": "cups", "becher": "mugs",
+    "teller": "plates", "vasen": "vases", "kerzen": "candles", "pflanzen": "plants", "blumen": "flowers",
+    "bäume": "trees", "palmen": "palm trees", "berge": "mountains", "fahrräder": "bicycles", "motorräder": "motorcycles",
+    "autos": "cars", "busse": "buses", "lastwagen": "trucks", "lkws": "trucks", "taxis": "taxis",
+    "traktoren": "tractors", "züge": "trains", "boote": "boats", "schiffe": "ships", "flugzeuge": "airplanes",
+    "brücken": "bridges", "ampeln": "traffic lights", "hydranten": "fire hydrants", "zebrastreifen": "crosswalks",
+    "treppen": "stairs", "schornsteine": "chimneys", "türen": "doors", "fenster": "windows", "hunde": "dogs",
+    "katzen": "cats", "vögel": "birds", "pferde": "horses", "kühe": "cows", "schafe": "sheep", "fische": "fish",
+    "enten": "ducks", "bären": "bears", "gitarren": "guitars", "bälle": "balls", "fernseher": "TVs",
+    "computer": "computers", "telefone": "phones",
+}
+
+
+def puzzle_word(prompt: str) -> str:
+    """'Die Stühle' -> 'chairs'; one it doesn't know stays as it is."""
+    noun = re.sub(r"^(die|alle)\s+", "", prompt.strip(), flags=re.I).lower()
+    return PUZZLE_WORDS.get(noun, prompt)
+
+
+def _said(prompt: str) -> str:
+    """The puzzle's word in a sentence: as it is in English, in quotes if it's still the German."""
+    return prompt if prompt in PUZZLE_WORDS.values() else f"„{prompt}“"
 
 
 class Applier:
@@ -376,9 +406,12 @@ class Applier:
             return  # a new picture comes with its image
         grid = _grid(body.get("grid"))
         wrong = bool(c and c["answered"] and c["answered"] != "new")
-        note = ((f"That wasn't it. A new puzzle: tap the pictures of „{grid['prompt']}“." if grid and grid["prompt"] else
+        asked = str((body.get("grid") or {}).get("prompt") or "") if grid else ""
+        note = ((f"That wasn't it. A new puzzle: tap the pictures of {_said(grid['prompt'])}." if grid and grid["prompt"] else
                  "That wasn't it: here's a new puzzle." if grid else "That wasn't it: here's a new picture.") if wrong
                 else str(body.get("note") or "A security check before it's sent: type in the characters from the picture."))
+        if asked and grid["prompt"] != asked:  # the helper's note has the German
+            note = note.replace(f"„{asked}“", _said(grid["prompt"]))
         self.steps[key] = {**before, "step": "captcha", "note": note, "at": now, "heard": now,
                            "captcha": {"src": src, "image": image, "wrong": wrong, "answered": False, "grid": grid}}
         self.answers.pop(key, None)
