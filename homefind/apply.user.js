@@ -947,8 +947,24 @@
         say(note, "wait");
         tell("ready", note);
       }
+      // Their link stops first on a page of one button ("Continue your inquiry … This keeps the link in your
+      // email safe": a mail scanner opening it doesn't use it up), which it presses: a page with nothing to type in.
+      let pressed = 0;
+      const onward = () => {
+        if (document.querySelector("input:not([type=hidden]), textarea")) return null;  // the sign-in itself
+        const buttons = [...document.querySelectorAll("button, [role=button], input[type=submit]")]
+          .filter((b) => shown(b) && !b.disabled);
+        return buttons.length === 1 && /^(continue|weiter|fortfahren)$/i.test(textOf(buttons[0]) || buttons[0].value) ? buttons[0] : null;
+      };
       // `how` stays for the form, which this tab goes on to (kept in sessionStorage, should the page reload)
       for (let i = 0; i < 1200 && !SITE.form.test(location.pathname); i++) {
+        const button = pressed < 3 && i % 4 === 1 && onward();
+        if (button) {
+          pressed++;
+          say("Going on from everreal's \"Continue your inquiry\"…");
+          tell("filling", "Signing in to everreal with the button in their mail…");
+          button.click();
+        }
         if (linked && i === 30) {  // still not there: the link didn't sign you in (a newer mail of theirs undid it)
           say(note, "wait");
           tell("ready", note);
