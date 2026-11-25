@@ -131,7 +131,8 @@ def derive(cfg: dict, store: Store, ids: list[str] | None = None, first: bool = 
 
 def yours(store: Store) -> dict[str, dict]:
     """Per ad (its number), from the conversations read: when you last wrote there ("wrote": an answer to what they
-    asked, or to an invitation, sees to that to-do) and when the viewing they invited you to is ("viewing_on")."""
+    asked, or to an invitation, sees to that to-do), when the viewing they invited you to is ("viewing_on") and where
+    that stands ("viewing_state": INVITE, ACCEPT, or RESCHEDULE when you've asked for another time)."""
     out: dict[str, dict] = {}
     for c in store.is24_conversations():
         item, detail = c.get("item") or {}, c.get("detail") or {}
@@ -142,10 +143,11 @@ def yours(store: Store) -> dict[str, dict]:
                 if m.get("userType") == "SEEKER" and m.get("messageType") != "SYSTEM" and (t := _when(m.get("creationDateTime")))]
         appointment = item.get("appointment") or detail.get("appointment") or (detail.get("conversation") or {}).get("appointment") or {}
         on = _when(appointment.get("start"))
-        o = out.setdefault(ad, {"wrote": None, "viewing_on": None})
-        for k, t in (("wrote", max(mine, default=None)), ("viewing_on", on)):
-            if t and (not o[k] or stamp(t) > o[k]):
-                o[k] = stamp(t)
+        o = out.setdefault(ad, {"wrote": None, "viewing_on": None, "viewing_state": None})
+        if mine and (not o["wrote"] or stamp(max(mine)) > o["wrote"]):
+            o["wrote"] = stamp(max(mine))
+        if on and (not o["viewing_on"] or stamp(on) > o["viewing_on"]):
+            o["viewing_on"], o["viewing_state"] = stamp(on), appointment.get("state")
     return out
 
 

@@ -563,7 +563,7 @@ function normalize(d) {
     l.images ??= []; l.codes ??= []; l.flags ??= []; l.notes ??= []; l.reasons ??= [];
     l.gone ??= null; l.gone_at ??= null; l.status_if_back ??= null; l.hide_at ??= null; l.applied_at ??= null;
     l.geo ??= null; l.locality ??= null; l.applied_by ??= null; l.applying ??= null; l.ads ??= [];
-    l.stage ??= null; l.stage_at ??= null; l.wrote ??= null; l.viewing_on ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= []; l.replies ??= [];
+    l.stage ??= null; l.stage_at ??= null; l.wrote ??= null; l.viewing_on ??= null; l.viewing_state ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= []; l.replies ??= [];
     if (l.status === "saved") l.status = "applied";  // Applied was called Saved
     if (l.status_if_back === "saved") l.status_if_back = "applied";
   }
@@ -1047,7 +1047,9 @@ const formSite = (url) => FORM_SITES.find(([k]) => url.includes(k))?.[1] || new 
 // An answer from a person (or a no or an invitation from a machine): what moves a stage on (replies.stage_for).
 const answers = (r) => ["booked", "viewing", "turned_down"].includes(r.kind) || (["asks", "reply"].includes(r.kind) && !r.automatic);
 // Something asked of you at `at` that you've answered on ImmoScout24 since, or that's been there TODO_DAYS.
-const seenTo = (l, at) => !at || (l.wrote && l.wrote > at) || daysSince(at) >= TODO_DAYS;
+const seenTo = (l, at) => !at || (l.wrote && l.wrote >= at) || daysSince(at) >= TODO_DAYS;
+// You've asked for another time for the viewing they invited you to, on ImmoScout24, and they haven't offered one yet.
+const askedAgain = (l) => l.viewing_state === "RESCHEDULE" && (l.stage === "invited" || l.stage === "viewing");
 function todos(l) {
   const out = [];
   if (!MOVED_ON.includes(l.stage)) {
@@ -1064,7 +1066,7 @@ function todos(l) {
                  link: form || last.link, site: form ? formSite(form) : null, on: last.on });
     }
   }
-  if (l.stage === "invited") {
+  if (l.stage === "invited" && !askedAgain(l)) {
     const invite = l.replies.find((r) => r.kind === "viewing");
     const at = invite?.at || l.stage_at;
     out.push({ what: "pick", at, done: seenTo(l, at) || (l.viewing_on && l.viewing_on < stamp()), link: invite?.action || invite?.link,
@@ -1094,14 +1096,19 @@ function track(l) {
                     : { group: "closed", label: `No answer in ${QUIET_DAYS / 7} weeks`, cls: "", at: plusDays(applied, QUIET_DAYS) };
   }
   if (quiet) return { group: "closed", label: "Went quiet", cls: "", at: plusDays(last, QUIET_DAYS) };
-  // A viewing (booked, or one they invited you to) a week behind you with no news since: not this one.
-  const seen = [last, l.viewing_on].filter(Boolean).sort().at(-1);
+  // A viewing (booked, or one they invited you to, or another time you asked for) a week behind you with no news
+  // since: not this one.
+  const again = askedAgain(l);
+  const seen = [last, l.viewing_on, again && l.wrote].filter(Boolean).sort().at(-1);
   if ((s === "viewing" || s === "invited") && daysSince(seen) >= VIEWING_DAYS) {
-    return { group: "closed", label: s === "viewing" ? "No news a week after the viewing" : "No news a week after the invitation",
-             cls: "", at: plusDays(seen, VIEWING_DAYS) };
+    return { group: "closed", cls: "", at: plusDays(seen, VIEWING_DAYS),
+             label: again ? "No new time offered in a week" : s === "viewing" ? "No news a week after the viewing" : "No news a week after the invitation" };
   }
+  const went = s === "viewing" && !again && l.viewing_on && l.viewing_on < stamp();  // its time on ImmoScout24 is past
   const todo = todos(l).filter((t) => !t.done);
-  const base = s === "viewing" ? { group: "viewing", label: "📅 Viewing booked", cls: "pro" }
+  const base = again ? { group: "waiting", label: "🔁 Asked for another time", cls: "" }
+             : went ? { group: "waiting", label: "👀 Went to the viewing", cls: "pro" }
+             : s === "viewing" ? { group: "viewing", label: "📅 Viewing booked", cls: "pro" }
              : s === "invited" ? { group: "waiting", label: "📩 Invited to a viewing", cls: "pro" }
              : s === "replied" ? { group: "waiting", label: "↩ Replied", cls: "" }
              : { group: "waiting", label: "No answer yet", cls: "" };
