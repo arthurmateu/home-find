@@ -99,6 +99,8 @@ def _mails(c: dict):
         mail = replies.Mail(id=f"is24:{m.get('id')}", at=at, sender=sender, address="", subject=title or "ImmoScout24",
                             hay=hay, own=text, thread=f"is24:{cid}")
         k, automatic = replies.kind(mail)
+        if k == "booked" and m.get("intent") == "INVITE":  # their invitation, a time to say yes or no to: not one you've got
+            k = "viewing"
         if m.get("autoReply"):  # ImmoScout24 sent it for them
             k, automatic = ("auto" if k == "reply" else k), True
         yield mail, (k, automatic), link

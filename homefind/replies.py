@@ -60,7 +60,7 @@ STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_do
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
-RULES = 7              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+RULES = 8              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads, unless one of them by its ad number alone
 BY_NUMBER = 100        # ... _evidence's points for the ad number
