@@ -126,6 +126,13 @@ def _state(flat: list[Row]) -> dict:
     return state
 
 
+def _on_is24(on_is24: dict[str, dict], flat: list[Row]) -> dict:
+    """When you last wrote to the landlord on ImmoScout24 about any of the flat's ads, and when the viewing there is
+    (messenger.yours): the latest of each, or None."""
+    ours = [on_is24.get(r.listing.key.partition(":")[2]) or {} for r in flat if r.listing.source == "immoscout"]
+    return {k: max((o[k] for o in ours if o.get(k)), default=None) for k in ("wrote", "viewing_on")}
+
+
 _area_lock = threading.Lock()  # one pick from the map at a time: each re-checks every flat (see Handler._area);
 # also one change to the streets to avoid at a time: both are kept in settings.json
 
@@ -151,6 +158,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
     places, trips, nets, mail, ticked = store.places(), store.trips(), store.broadband(), store.replies(), store.todos_done()
     synced = messenger.status(store)["read"]
     read_on_is24 = synced and stamp(datetime.fromtimestamp(synced))  # its message mails up to then are read there
+    on_is24 = messenger.yours(store)
     listings = []
     for flat in flats(cfg, store):
         row = flat[0]
@@ -179,6 +187,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "tier": level,  # its tab, if it passed: match or good
             **_state(flat),  # status, gone, gone_at, status_if_back, hide_at, applied_at, applied_by, stage, stage_at
             "replies": replies.for_flat(mail, [r.listing.key for r in flat], read_on_is24, ticked),  # newest first
+            **_on_is24(on_is24, flat),  # wrote, viewing_on
             # On several sites: each one's ad, this card's first. Empty when it's only on one.
             "ads": [{"key": r.listing.key, "source": r.listing.source, "url": r.listing.url, "gone": r.gone,
                      "gone_at": r.gone_at, "ok": r.verdict.ok, "reasons": r.verdict.reasons}

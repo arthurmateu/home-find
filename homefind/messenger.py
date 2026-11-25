@@ -24,6 +24,7 @@ from datetime import datetime
 from . import replies
 from .notify import Notifier
 from .store import Store
+from .util import stamp
 
 log = logging.getLogger("homefind")
 SYNC_MINUTES = 30        # while you're on ImmoScout24 anyway, it's read this often
@@ -124,6 +125,26 @@ def derive(cfg: dict, store: Store, ids: list[str] | None = None, first: bool = 
         for mail, says, link in _mails(c):
             found += replies.take(cfg, store, mail, todo, threads, first, notifier=notifier, link=link, says=says)
     return found
+
+
+def yours(store: Store) -> dict[str, dict]:
+    """Per ad (its number), from the conversations read: when you last wrote there ("wrote": an answer to what they
+    asked, or to an invitation, sees to that to-do) and when the viewing they invited you to is ("viewing_on")."""
+    out: dict[str, dict] = {}
+    for c in store.is24_conversations():
+        item, detail = c.get("item") or {}, c.get("detail") or {}
+        ad = str(item.get("referenceId") or (detail.get("referenceData") or {}).get("id") or "")
+        if not ad:
+            continue
+        mine = [t for m in detail.get("messages") or []
+                if m.get("userType") == "SEEKER" and m.get("messageType") != "SYSTEM" and (t := _when(m.get("creationDateTime")))]
+        appointment = item.get("appointment") or detail.get("appointment") or (detail.get("conversation") or {}).get("appointment") or {}
+        on = _when(appointment.get("start"))
+        o = out.setdefault(ad, {"wrote": None, "viewing_on": None})
+        for k, t in (("wrote", max(mine, default=None)), ("viewing_on", on)):
+            if t and (not o[k] or stamp(t) > o[k]):
+                o[k] = stamp(t)
+    return out
 
 
 def _waiting(store: Store) -> bool:

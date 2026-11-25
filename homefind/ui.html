@@ -563,7 +563,7 @@ function normalize(d) {
     l.images ??= []; l.codes ??= []; l.flags ??= []; l.notes ??= []; l.reasons ??= [];
     l.gone ??= null; l.gone_at ??= null; l.status_if_back ??= null; l.hide_at ??= null; l.applied_at ??= null;
     l.geo ??= null; l.locality ??= null; l.applied_by ??= null; l.applying ??= null; l.ads ??= [];
-    l.stage ??= null; l.stage_at ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= []; l.replies ??= [];
+    l.stage ??= null; l.stage_at ??= null; l.wrote ??= null; l.viewing_on ??= null; l.tier ??= l.ok ? "match" : null; l.documents ??= []; l.replies ??= [];
     if (l.status === "saved") l.status = "applied";  // Applied was called Saved
     if (l.status_if_back === "saved") l.status_if_back = "applied";
   }
@@ -1031,9 +1031,11 @@ function card(l) {
 
 // ---- the Applied tab: where each application stands, worked out from its stage, the replies and the ad
 // To dos: a form a landlord's mail asks you to fill in (or something else a person asked for), until a mail says it
-// came through, the application moves on, or you tick it off; and a viewing to pick a time for, once invited.
+// came through, the application moves on, you tick it off or answer them on ImmoScout24 (l.wrote), or it's been
+// TODO_DAYS; and a viewing to pick a time for, once invited, until you answer, its time is past, or TODO_DAYS.
 const QUIET_DAYS = 21;  // this long without news, an application closes by itself (a reply opens it again)
 const GONE_DAYS = 3;    // ... and one with no answer, once its ad has been offline this long
+const TODO_DAYS = 3;    // a to-do this old you've seen to (or let go): the flat goes on to Waiting
 const MOVED_ON = ["invited", "viewing", "turned_down", "got_it", "withdrawn"];  // past filling in forms
 const DAY_MS = 864e5;
 const daysSince = (iso) => iso ? (Date.now() - new Date(iso)) / DAY_MS : 0;
@@ -1043,6 +1045,8 @@ const FORM_SITES = [["everreal", "everreal"], ["wohnungshelden", "wohnungshelden
 const formSite = (url) => FORM_SITES.find(([k]) => url.includes(k))?.[1] || new URL(url).hostname;
 // An answer from a person (or a no or an invitation from a machine): what moves a stage on (replies.stage_for).
 const answers = (r) => ["booked", "viewing", "turned_down"].includes(r.kind) || (["asks", "reply"].includes(r.kind) && !r.automatic);
+// Something asked of you at `at` that you've answered on ImmoScout24 since, or that's been there TODO_DAYS.
+const seenTo = (l, at) => !at || (l.wrote && l.wrote > at) || daysSince(at) >= TODO_DAYS;
 function todos(l) {
   const out = [];
   if (!MOVED_ON.includes(l.stage)) {
@@ -1054,13 +1058,15 @@ function todos(l) {
     if (asks.length) {
       const form = [...asks].reverse().find((r) => r.action)?.action;
       const last = asks.at(-1);
-      out.push({ what: form ? "form" : "asks", ids: asks.map((r) => r.id), at: last.at, done: asks.every((r) => r.ticked),
+      out.push({ what: form ? "form" : "asks", ids: asks.map((r) => r.id), at: last.at,
+                 done: asks.every((r) => r.ticked) || seenTo(l, last.at),
                  link: form || last.link, site: form ? formSite(form) : null, on: last.on });
     }
   }
   if (l.stage === "invited") {
     const invite = l.replies.find((r) => r.kind === "viewing");
-    out.push({ what: "pick", at: invite?.at || l.stage_at, done: false, link: invite?.action || invite?.link,
+    const at = invite?.at || l.stage_at;
+    out.push({ what: "pick", at, done: seenTo(l, at) || (l.viewing_on && l.viewing_on < stamp()), link: invite?.action || invite?.link,
                site: invite?.action ? formSite(invite.action) : null, on: invite?.on });
   }
   return out;
