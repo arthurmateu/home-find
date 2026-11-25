@@ -1036,6 +1036,7 @@ function card(l) {
 const QUIET_DAYS = 21;  // this long without news, an application closes by itself (a reply opens it again)
 const GONE_DAYS = 3;    // ... and one with no answer, once its ad has been offline this long
 const TODO_DAYS = 3;    // a to-do this old you've seen to (or let go): the flat goes on to Waiting
+const VIEWING_DAYS = 7; // a viewing (or invitation) this long after it, without news: you didn't get it
 const MOVED_ON = ["invited", "viewing", "turned_down", "got_it", "withdrawn"];  // past filling in forms
 const DAY_MS = 864e5;
 const daysSince = (iso) => iso ? (Date.now() - new Date(iso)) / DAY_MS : 0;
@@ -1093,6 +1094,12 @@ function track(l) {
                     : { group: "closed", label: `No answer in ${QUIET_DAYS / 7} weeks`, cls: "", at: plusDays(applied, QUIET_DAYS) };
   }
   if (quiet) return { group: "closed", label: "Went quiet", cls: "", at: plusDays(last, QUIET_DAYS) };
+  // A viewing (booked, or one they invited you to) a week behind you with no news since: not this one.
+  const seen = [last, l.viewing_on].filter(Boolean).sort().at(-1);
+  if ((s === "viewing" || s === "invited") && daysSince(seen) >= VIEWING_DAYS) {
+    return { group: "closed", label: s === "viewing" ? "No news a week after the viewing" : "No news a week after the invitation",
+             cls: "", at: plusDays(seen, VIEWING_DAYS) };
+  }
   const todo = todos(l).filter((t) => !t.done);
   const base = s === "viewing" ? { group: "viewing", label: "📅 Viewing booked", cls: "pro" }
              : s === "invited" ? { group: "waiting", label: "📩 Invited to a viewing", cls: "pro" }
@@ -1102,7 +1109,7 @@ function track(l) {
 }
 const TRACK_GROUPS = [
   ["todo", "To do", "Something for you to do"],
-  ["viewing", "Viewings", ""],
+  ["viewing", "Viewings", "A week after the viewing with no news, it closes by itself"],
   ["waiting", "Waiting", "No news for 3 weeks, or no answer once the ad's been gone 3 days, and it closes by itself"],
   ["closed", "Closed", ""],
 ];
