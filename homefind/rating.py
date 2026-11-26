@@ -47,12 +47,13 @@ FEATURES = [  # (points, label, pattern); "kein Balkon" / "ohne EBK" don't count
     (1, "garden", r"\bgarten\b|gartenanteil|gartennutzung"),
 ]
 MAX_FEATURES = 10
-# No fitted kitchen: you'd have to buy and fit one. ImmoScout24 and Kleinanzeigen ads tick it or don't
-# (signals["features"], once the ad is loaded), so there no tick means none; on the other sites only an ad
-# that says so ("ohne Einbauküche") counts. Either way, not when the text names a stove and a sink, a
+# No fitted kitchen: you'd have to buy and fit one. ImmoScout24 ads say yes or no (signals["features"], once
+# the ad is loaded), so there no tick means none; on the other sites only an ad that says so ("ohne
+# Einbauküche") counts. Kleinanzeigen's Einbauküche box is optional and a third of the ads with a kitchen
+# in the text leave it unticked, so there the tick only counts when it's there. Either way, not when the text names a stove and a sink, a
 # Küchenzeile, a kitchen that stays, ...: a basic kitchen, which is what matters.
 NO_KITCHEN = 5
-KITCHEN_FIELD = ("immoscout", "kleinanzeigen")
+KITCHEN_FIELD = ("immoscout",)
 KITCHEN_TEXT = (r"einbauküche|\bebk\b|küchenzeile|pantryküche|kochnische|fitted kitchen"
                 r"|\w*herd\w*\W+(\w+\W+){0,4}\w*spüle|\w*spüle\w*\W+(\w+\W+){0,4}\w*herd"  # "Herd und eine Spüle"
                 r"|küche (ist |wird )?(vorhanden|inklusive|inkl\b|übernommen)|küche bleibt"
