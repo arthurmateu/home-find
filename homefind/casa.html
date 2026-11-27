@@ -84,7 +84,7 @@ h2 { font-size: 20px; margin: 32px 0 10px; }
 .top h3 { margin: 0; font-size: 21px; line-height: 1.25; overflow-wrap: anywhere; }
 .pill { flex: none; padding: 3px 10px; border-radius: 14px; font-size: 14px; font-weight: 600; background: var(--no-bg); color: var(--no); white-space: nowrap; }
 .pill.replied { background: var(--replied-bg); color: var(--replied); }
-.pill.viewing, .pill.invited { background: var(--viewing-bg); color: var(--viewing); }
+.pill.viewing, .pill.invited, .pill.went, .pill.again { background: var(--viewing-bg); color: var(--viewing); }
 .pill.got_it { background: var(--got-bg); color: var(--got); }
 .facts { margin-top: 2px; color: var(--muted); }
 .price { margin-top: 8px; font-size: 18px; }
@@ -144,6 +144,8 @@ button:focus-visible, a:focus-visible, .photos:focus-visible { outline: 2px soli
       <dd>Os Altbauten de Berlim costumam ter pátios internos: o Vorderhaus dá para a rua e, atrás dele, vêm o Seitenflügel, o Quergebäude e o Hinterhaus. Quanto mais para dentro, mais silencioso, mas muitas vezes com menos luz. O Gartenhaus fica lá no fundo.</dd>
       <dt>Anúncio encerrado</dt>
       <dd>Em Berlim cada anúncio recebe muitos candidatos e costuma sair do ar rápido. Isso não quer dizer que perdi o apê.</dd>
+      <dt>Sem resposta, Sem notícias</dt>
+      <dd>A maioria não responde. Dou a candidatura por encerrada 3 dias depois de o anúncio sair do ar sem resposta, ou depois de 3 semanas sem notícias; uma visita ou um convite, uma semana depois sem notícias. Se responderem depois, ela volta.</dd>
       <div id="areas" hidden>
         <dt>Os bairros</dt>
         <dd><ul id="area-list"></ul></dd>
@@ -185,7 +187,7 @@ function hero() {
   const recent = flats.filter((f) => f.applied && dayOf(f.applied) >= since).length;
   const count = (stage) => flats.filter((f) => f.stage === stage).length;
   const tally = [["replied", "responderam", "responderam"], ["invited", "convite para visita", "convites para visita"],
-                 ["viewing", "visita marcada", "visitas marcadas"]]
+                 ["viewing", "visita marcada", "visitas marcadas"], ["went", "visita feita, esperando resposta", "visitas feitas, esperando resposta"]]
     .filter(([s]) => count(s)).map(([s, one, many]) => `<li><b>${count(s)}</b> ${count(s) === 1 ? one : many}</li>`).join("");
   $("hero").innerHTML = `<div class="hero-n">${flats.length.toLocaleString("pt-BR")}</div>` +
     `<div class="hero-l">${flats.length === 1 ? "candidatura enviada" : "candidaturas enviadas"}</div>` +
@@ -270,8 +272,12 @@ $("map").addEventListener("click", (e) => {
 });
 
 // ---- the flats
+// casa.where: the stage, or where it stands as worked out on my own page (a time that's past, no news for a while)
 const STAGES = { replied: "↩ Responderam", invited: "📩 Convite para visita", viewing: "📅 Visita marcada", turned_down: "Não deu certo",
-                 got_it: "🎉 Consegui!", withdrawn: "Desisti" };
+                 got_it: "🎉 Consegui!", withdrawn: "Desisti", went: "👀 Fui na visita", again: "🔁 Pedi outro horário",
+                 no_answer: "Sem resposta", quiet: "Sem notícias", after_viewing: "Sem notícias depois da visita",
+                 after_invite: "Sem notícias depois do convite", no_new_time: "Não ofereceram outro horário" };
+const CLOSED = ["turned_down", "withdrawn", "no_answer", "quiet", "after_viewing", "after_invite", "no_new_time"];
 const BANDS = { great: "Ótimo", good: "Bom", ok: "Ok", weak: "Fraco" };
 const chips = (label, kind, items) => items.length
   ? `<p class="chips ${kind}"><span class="lab">${label}</span>${items.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</p>` : "";
@@ -289,7 +295,7 @@ function card(f) {
   const price = f.rent ? `<p class="price"><b>${f.approx ? "~" : ""}${f.rent.toLocaleString("pt-BR")} €</b> warm</p>` : "";
   const sent = f.applied ? `Enviada em ${longDay.format(dayOf(f.applied))}` : "Enviada há um tempo";
   const answer = f.replied ? ` · Resposta em ${longDay.format(dayOf(f.replied))}` : "";  // the last one, from their mail
-  return `<article class="flat${["turned_down", "withdrawn"].includes(f.stage) ? " turned-down" : ""}" id="f-${esc(f.id)}">${media}<div class="body">
+  return `<article class="flat${CLOSED.includes(f.stage) ? " turned-down" : ""}" id="f-${esc(f.id)}">${media}<div class="body">
     <div class="top"><h3>${esc(f.area)}</h3><span class="pill ${esc(f.stage || "")}">${STAGES[f.stage] || "Sem resposta ainda"}</span></div>
     ${facts ? `<p class="facts">${esc(facts)}</p>` : ""}${price}
     <p class="meta">${esc(sent + answer)} · ${f.online ? "Anúncio no ar" : "Anúncio encerrado"}</p>
@@ -304,10 +310,10 @@ document.addEventListener("scroll", (e) => {  // "2/6" on the photo you've swipe
 }, { capture: true, passive: true });
 
 updated(); hero(); weeks();
-// Booked viewings and invitations in their own section on top (casa.UP_TOP), then the rest, latest application first.
-// The ones without a date are the oldest: behind a button, so the list opens with what's going on now.
-const isUpTop = (f) => f.stage === "viewing" || f.stage === "invited", upTop = flats.filter(isUpTop);
-const isOlder = (f) => !f.applied && !f.stage, older = flats.filter(isOlder);
+// Viewings and invitations in their own section on top (casa.UP_TOP), then the rest, latest application first.
+// The ones without a date and without an answer are the oldest: behind a button, so the list opens with what's going on now.
+const isUpTop = (f) => ["viewing", "went", "invited", "again"].includes(f.stage), upTop = flats.filter(isUpTop);
+const isOlder = (f) => !f.applied && (!f.stage || f.stage === "no_answer"), older = flats.filter(isOlder);
 const rest = flats.filter((f) => !isUpTop(f) && !isOlder(f));
 function showOlder() {
   if ($("older").hidden) return;

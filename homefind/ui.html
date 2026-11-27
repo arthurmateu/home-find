@@ -1078,7 +1078,8 @@ function todos(l) {
 // stage's own date is when it was last set, and reading the mailbox again (new rules) sets it again.
 const SET_BY = { replied: (r) => answers(r) && ["asks", "reply"].includes(r.kind), invited: (r) => r.kind === "viewing",
                  viewing: (r) => r.kind === "booked", turned_down: (r) => r.kind === "turned_down" };
-// {group: todo | viewing | waiting | closed, label, cls, at: since when, todo: the open to-dos}
+// {group: todo | viewing | waiting | closed, label, cls, at: since when, todo: the open to-dos}. casa.where works
+// out the same for the family page: keep the two alike.
 function track(l) {
   const applied = l.applied_at || l.first_seen;
   const news = l.replies.filter((r) => answers(r) || r.kind === "unread");

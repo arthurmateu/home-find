@@ -19,11 +19,12 @@ import shutil
 import subprocess
 import threading
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
-from . import geo, net, rating, replies, web
+from . import geo, messenger, net, rating, replies, web
 from .store import Row, Store
+from .util import stamp
 
 log = logging.getLogger("homefind")
 HERE = Path(__file__).parent
@@ -31,7 +32,9 @@ PHOTO_GAP_SECONDS = 0.5   # between two photos fetched from the portals
 POKE_DELAY_SECONDS = 20   # after a change on your page, in case more follow
 MAP_PICTURE = "map.webp"  # in data/casa/: a picture of the area, under Como ler (see build)
 PIN_GRID = (0.003, 0.005)  # map pins are rounded to this, in degrees of latitude and longitude: about 330 m
-UP_TOP = {"viewing": 0, "invited": 1}  # booked viewings, then invitations: their own section, on top of the page (casa.html)
+# Booked viewings, ones gone to, invitations, then ones you asked to move: their own section, on top of the page (casa.html)
+UP_TOP = {"viewing": 0, "went": 1, "invited": 2, "again": 3}
+QUIET_DAYS, GONE_DAYS, VIEWING_DAYS = 21, 3, 7  # as ui.html's: when an application closes by itself (see where)
 
 # What rating.py and rules.py write (the start of it), in the page's words; None: known, but not for the page.
 # Whatever isn't here stays off the page, so a street, a station or a link in the English can't get onto it.
@@ -228,7 +231,51 @@ def _sent(flat: list[Row]) -> str:
     return min((r.applied_at for r in flat if r.applied_at), default="")
 
 
-def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, known: dict, mail: dict) -> dict:
+def _answers(r: dict) -> bool:
+    """An answer from a person (or a no or an invitation from a machine), as ui.html's answers()."""
+    return r["kind"] in ("booked", "viewing", "turned_down") or (r["kind"] in ("asks", "reply") and not r["automatic"])
+
+
+SET_BY = {"replied": lambda r: _answers(r) and r["kind"] in ("asks", "reply"), "invited": lambda r: r["kind"] == "viewing",
+          "viewing": lambda r: r["kind"] == "booked", "turned_down": lambda r: r["kind"] == "turned_down"}
+
+
+def _days(iso: str | None) -> float:
+    return (datetime.now() - datetime.fromisoformat(iso)).total_seconds() / 86400 if iso else 0
+
+
+def where(flat: list[Row], state: dict, said: list[dict], on: dict) -> str | None:
+    """Where the application stands, as your Applied tab works it out (ui.html's track(): keep the two alike).
+    Its stage, or: "went" (its viewing's time is past), "again" (you asked for another time), or closed by itself:
+    "no_answer" (none in QUIET_DAYS, or GONE_DAYS after the ad went), "quiet" (no news in QUIET_DAYS since the
+    last), "after_viewing", "after_invite" or "no_new_time" (VIEWING_DAYS on with no news). `state` is
+    web._state's, `said` replies.for_flat's, `on` web._on_is24's."""
+    s = state["stage"]
+    if s in ("got_it", "turned_down", "withdrawn"):
+        return s
+    applied = state["applied_at"] or flat[0].first_seen
+    news = [r for r in said if _answers(r) or r["kind"] == "unread"]
+    set_by = next((r for r in said if s in SET_BY and SET_BY[s](r)), None)  # newest first
+    stage_at = set_by["at"] if set_by else state["stage_at"]
+    last = max(filter(None, [applied, stage_at, *(r["at"] for r in news)]), default=None)
+    quiet = _days(last) >= QUIET_DAYS
+    if not s and not news and ((state["gone"] and _days(state["gone_at"]) >= GONE_DAYS) or quiet):
+        return "no_answer"
+    if quiet:
+        return "quiet"
+    again = on["viewing_state"] == "RESCHEDULE" and s in ("invited", "viewing")
+    seen = max(filter(None, [last, on["viewing_on"], again and on["wrote"]]), default=None)
+    if s in ("viewing", "invited") and _days(seen) >= VIEWING_DAYS:
+        return "no_new_time" if again else "after_viewing" if s == "viewing" else "after_invite"
+    if again:
+        return "again"
+    if s == "viewing" and on["viewing_on"] and on["viewing_on"] < stamp():
+        return "went"
+    return s
+
+
+def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, known: dict, mail: dict,
+           read_on_is24: str | None, on_is24: dict) -> dict:
     """Everything the page gets to know about a flat. No address, title, landlord, link or text from the
     ad, and nothing about your application but its date, how far it got and the day of the last answer
     (not who from, nor what it said): the page is public to whoever has the link."""
@@ -238,6 +285,7 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
     # request" isn't, nor a message on ImmoScout24 nobody's read yet.
     answers = [r["at"] for r in replies.for_flat(mail, [r.listing.key for r in flat])
                if replies.stage_for(r["kind"], bool(r["automatic"]))]
+    said = replies.for_flat(mail, [r.listing.key for r in flat], read_on_is24)
     rent = row.verdict.warm or listing.warm_rent
     score, parts = rating.rate(listing, row.verdict, row.first_seen, cfg, place=place, trips=trips)
     return {
@@ -252,7 +300,7 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
         "rent": round(rent) if rent else None,
         "approx": row.verdict.warm_estimated,  # worked out from the cold rent, or with the heating added
         "applied": _sent(flat)[:10] or None,
-        "stage": next((r.stage for r in flat if r.stage), None),
+        "stage": where(flat, web._state(flat), said, web._on_is24(on_is24, flat)),  # as on your Applied tab
         "replied": max(answers)[:10] if answers else None,  # the day of the last answer (replies.py), a known one
         "online": row.gone is None,  # flat[0] is one that's online, if any is (see web.flats)
         "pin": place and [round(round(place[k] / g) * g, 4) for k, g in zip(("lat", "lon"), PIN_GRID)],
@@ -261,11 +309,13 @@ def _entry(flat: list[Row], cfg: dict, places: dict, trips: dict, folder: Path, 
 
 
 def snapshot(cfg: dict, store: Store, folder: Path, known: dict) -> dict:
-    """What the page shows: booked viewings and invitations first, then the rest, each latest application first."""
+    """What the page shows: viewings and invitations first (UP_TOP), then the rest, each latest application first."""
     places = store.places()
     flats = sorted((f for f in web.flats(cfg, store) if any(r.applied for r in f)), key=_sent, reverse=True)
-    trips, mail = store.trips(), store.replies()
-    entries = [_entry(f, cfg, places, trips, folder, known, mail) for f in flats]
+    trips, mail, on_is24 = store.trips(), store.replies(), messenger.yours(store)
+    synced = messenger.status(store)["read"]
+    read_on_is24 = synced and stamp(datetime.fromtimestamp(synced))  # as web.payload's
+    entries = [_entry(f, cfg, places, trips, folder, known, mail, read_on_is24, on_is24) for f in flats]
     entries.sort(key=lambda e: UP_TOP.get(e["stage"], len(UP_TOP)))  # keeps the date order within each
     return {"built": int(time.time() * 1000), "flats": entries}
 
