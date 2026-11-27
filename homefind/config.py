@@ -103,6 +103,11 @@ DEFAULTS: dict = {
         "claude": "",
         "claude_model": "sonnet",
     },
+    # The ads' texts in English on the cards (see translate.py): by Google Translate, the ad's text only.
+    "translate": {
+        "enabled": True,
+        "to": "en",           # the language to translate into
+    },
     # Landlords' replies, read from your mailbox (see replies.py); off until user and password are set,
     # in config.local.toml: they're the keys to your mail.
     "replies": {

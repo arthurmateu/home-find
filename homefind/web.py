@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import app, apply, area, asks, avoid, geo, keep, messenger, net, phone, replies, update
+from . import app, apply, area, asks, avoid, geo, keep, messenger, net, phone, replies, translate, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -161,6 +161,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
     synced = messenger.status(store)["read"]
     read_on_is24 = synced and stamp(datetime.fromtimestamp(synced))  # its message mails up to then are read there
     on_is24 = messenger.yours(store)
+    translated = translate.kept(store)
     listings = []
     for flat in flats(cfg, store):
         row = flat[0]
@@ -185,6 +186,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "images": keep.urls(cfg, listing),  # the kept copies, once fetched
             "documents": keep.documents(cfg, listing),  # [{label, url}]: PDFs (floor plans, ...), kept likewise
             "description": listing.description,
+            "english": translate.english(cfg, translated, listing),  # {lang, text}, None until translated
             "ok": verdict.ok,  # False: you applied to it, but it wouldn't pass any more (see Row.shown)
             "tier": level,  # its tab, if it passed: match or good
             **_state(flat),  # status, gone, gone_at, status_if_back, hide_at, applied_at, applied_by, stage, stage_at

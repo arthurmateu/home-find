@@ -176,7 +176,13 @@ start (saved halfway through an edit, say) tries again every half minute.
   below) and the Firefox helper's state, and **Expand descriptions**, to have
   every card's description open (it's kept per browser). While Full auto is
   on, the header says so, linking there.
-- **Descriptions:** per card, or Expand descriptions in Settings for all.
+- **Descriptions:** per card, or Expand descriptions in Settings for all. They
+  show in English, translated by Google Translate (its free web endpoint, no
+  account; only the ad's text goes to it), with **Show original** beside them
+  for the ad's own words. A flat is translated once it's on the page, an ad
+  every couple of seconds, and again only when its text changes; until then
+  the card shows the original. `[translate]` in config.toml: `enabled`, `to`
+  (the language, `en`).
 - **✉ Apply** on the cards (not Charlotte's): see [Applying](#applying) below.
 - **The Applied tab** keeps every flat you've applied to, for good, whatever
   became of its ad: a row each (when you applied, on which sites, where it

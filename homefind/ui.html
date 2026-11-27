@@ -574,6 +574,7 @@ const BUILD = data.build;           // the ui.html this page was made from (see 
 let byKey = new Map();
 const photoAt = new Map();          // listing key -> photo shown on its card
 const openDesc = new Set();         // listing keys with the description open
+const showOriginal = new Set();     // listing keys showing the ad's own text, not its translation
 const openReplies = new Set();      // replies (their ids) opened to read
 const SORTS = {
   score: (a, b) => b.score - a.score || b.posted.localeCompare(a.posted),
@@ -621,6 +622,16 @@ function passes(l, f, p) {
 // `list` narrowed down by every filter but `skip`.
 const narrow = (list, filters, p, skip) => list.filter((l) => filters.every((f) => f === skip || passes(l, f, p)));
 const filtering = (filters, p) => filters.some((f) => f[2] ? (p[f[0]] || []).length : (p[f[0]] ?? f[3][0][0]) !== f[3][0][0]);
+// The button that swaps a translated description (translate.py) and the ad's own: what it swaps to.
+let langNames;
+try { langNames = new Intl.DisplayNames(["en"], { type: "language" }); } catch { langNames = null; }
+function langLabel(l, original) {
+  if (original) return "Show in English";
+  let name = "";
+  try { name = l.english.lang && langNames?.of(l.english.lang); } catch { name = ""; }
+  return `Show original${name && name !== l.english.lang ? ` (${name})` : ""}`;
+}
+
 // The search box, the same on every tab: every word has to be somewhere on the card (title, address,
 // description, landlord, reasons, ...), ignoring case and accents ("strasse" finds "Straße").
 const fold = (s) => s.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
@@ -628,7 +639,7 @@ const texts = new WeakMap();  // listing -> its text, folded
 function text(l) {
   if (!texts.has(l)) {
     texts.set(l, fold([l.headline, l.title, l.locality, l.landlord, ...adsOf(l).flatMap((a) => [sourceName(a.source), a.url]),
-                       l.description, ...l.reasons, ...l.flags, ...l.notes].filter(Boolean).join("\n")));
+                       l.description, l.english?.text, ...l.reasons, ...l.flags, ...l.notes].filter(Boolean).join("\n")));
   }
   return texts.get(l);
 }
@@ -998,10 +1009,12 @@ function card(l) {
   const open = state.expandAll || openDesc.has(l.key);
   const whyList = l.why.filter(([p, , c]) => p || !c).map(([p, t]) =>  // a chip with no points is only a note
     `<li><span class="pts ${p > 0 ? "plus" : p < 0 ? "minus" : "zero"}">${p > 0 ? "+" : ""}${p}</span>${esc(t)}</li>`).join("");
+  const english = l.english?.text, original = showOriginal.has(l.key);
   const desc = (l.description
       ? `<div class="toggles"><button class="desc-toggle" data-act="desc" aria-expanded="${open}">` +
-        `${open ? "Hide description" : "Show description"}</button></div>` : "") +
-    (l.description ? `<div class="desc"${open ? "" : " hidden"}>${esc(l.description)}</div>`
+        `${open ? "Hide description" : "Show description"}</button>` +
+        (english ? `<button class="desc-toggle" data-act="orig">${esc(langLabel(l, original))}</button>` : "") + `</div>` : "") +
+    (l.description ? `<div class="desc"${open ? "" : " hidden"}>${esc(english && !original ? english : l.description)}</div>`
                    : `<p class="desc-none">No description here${l.source === "inberlinwohnen" ? "; the landlord's page has the details" : ""}.</p>`);
   return `<article class="card${l.ok ? "" : " rejected"}${gone ? " gone" : ""}${fav ? " fav" : ""}" data-key="${esc(l.key)}">
     <div class="media">${media}<div class="badges">${badges}</div></div>
@@ -2401,6 +2414,11 @@ $("grid").addEventListener("click", (e) => {
     el.setAttribute("aria-expanded", String(open));
     el.textContent = open ? "Hide description" : "Show description";
     if (open) openDesc.add(l.key); else openDesc.delete(l.key);
+  } else if (act === "orig") {  // the translation, or the ad's own text
+    const original = !showOriginal.has(l.key);
+    if (original) showOriginal.add(l.key); else showOriginal.delete(l.key);
+    cardEl.querySelector(".desc").textContent = original ? l.description : l.english.text;
+    el.textContent = langLabel(l, original);
   } else if (act === "score") {  // keeps the points up without hovering: for touch screens
     el.setAttribute("aria-expanded", String(el.getAttribute("aria-expanded") !== "true"));
   }
