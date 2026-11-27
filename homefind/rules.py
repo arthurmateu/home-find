@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
+from datetime import date
 
 from .models import Listing
-from .util import days_since, street_of, warm_from_text
+from .util import days_since, street_of, to_date, warm_from_text
 
 
 @dataclass
@@ -572,8 +573,12 @@ def _scam_checks(listing: Listing, v: Verdict, s: dict, final: bool) -> None:
     if sig.get("negotiable"):
         v.flag(1, "rent marked as negotiable (VB)")
     if listing.private:
-        age = days_since(sig.get("account_since"))
-        if age is not None and age < 30:
+        # As old as it was when the ad went up, so a recheck weeks later still sees it as new
+        made, posted = to_date(sig.get("account_since")), to_date(listing.published) or date.today()
+        age = (posted - made).days if made else None
+        if age is not None and age < s["new_account_days"]:  # made for this ad: dropped
+            v.flag(s["scam_threshold"], f"seller account is {age} days old")
+        elif age is not None and age < 30:
             v.flag(2, f"seller account is {age} days old")
         age = days_since(sig.get("created"))
         if age is not None and age > 180:

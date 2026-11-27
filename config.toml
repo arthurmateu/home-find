@@ -34,6 +34,7 @@ heating_per_sqm = 1.5        # added to an ImmoScout24 Gesamtmiete when the ad s
                              # and gives no amount (about what the ads that gave one asked, Nov 2026)
 suspicious_below_eur_sqm = 10.0  # warm €/m²; new leases here are ~15–25 €/m²
 scam_threshold = 3           # scam points at which a listing is dropped (see homefind/rules.py)
+new_account_days = 7         # a private seller's account younger than this is a scam: dropped (Kleinanzeigen)
 
 [area]
 # Where to look, by neighbourhood (Ortsteil): pick them on the map in the web page's ⚙ Settings. That
