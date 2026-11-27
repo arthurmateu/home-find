@@ -58,6 +58,8 @@ Besichtigungstermin für diese Wohnung vereinbaren."""
 # Ja if max_warm_rent in config.toml is at most 35 % of your income above, so it's true of every flat.
 "Beträgt die monatliche Warmmiete höchstens 35 %" = "Ja"
 "Wie sind Sie auf uns aufmerksam geworden?" = "Inberlinwohnen.de"  # where homefind finds their flats
+# degewo's form (their own copy of Wohnungshelden's): who the request is for.
+"Stellen Sie diese Wohnungsanfrage für sich selbst" = "für mich selbst"
 # HOWOGE's request form: three notes to confirm you've read, each before Weiter.
 "Ja, ich habe die Hinweise zum WBS zur Kenntnis genommen" = true
 "Ja, ich habe den Hinweis zum Haushaltsnettoeinkommen zur Kenntnis genommen" = true
