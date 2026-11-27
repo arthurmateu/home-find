@@ -6,6 +6,19 @@
 message = """Guten Tag, ich bin Max Mustermann und ... Ich würde gerne einen
 Besichtigungstermin für diese Wohnung vereinbaren."""
 
+# What ads ask you to write in your first message ("Bitte schickt mit der ersten Nachricht:
+# Anzahl der Personen, Beruf und Nettoeinkommen, ob Schufa und Kaution vorhanden sind …"):
+# Claude Code answers it from the message above, the [form] details below and these facts,
+# in a short paragraph that goes before the message's closing lines; what none of them say
+# stays a [[placeholder]]. A message with one is never sent by itself: it waits in Firefox
+# for you (see the README, Applying). Plain sentences, anything a landlord might ask.
+facts = """
+Schufa-Auskunft ohne Negativeinträge liegt vor.
+Die Kaution ist vorhanden.
+Eine Ablöse kann ich grundsätzlich stemmen; über die Höhe spreche ich gern anhand einer Liste mit Einzelpreisen.
+Unterlagen: Arbeitsvertrag, Gehaltsnachweise der letzten 3 Monate, Schufa-Auskunft.
+"""
+
 # One line per field: its label on the form, and what to put there, the way
 # ImmoScout24's German form says them. The helper finds them on ImmoScout24's
 # English pages and on Immowelt too ("Telefonnummer" is Immowelt's "Telefon",

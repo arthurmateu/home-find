@@ -9,8 +9,8 @@ import urllib.error
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from . import geo, transit
-from .apply import SOURCES
+from . import asks, geo, transit
+from .apply import AUTO_TIERS, FORMS, SOURCES, load_profile
 from .net import Blocked, Fetcher
 from .rating import boost, holds, rate, spot
 from .notify import Notifier, print_match, print_reject
@@ -223,6 +223,9 @@ def _run_source(src, cfg, store, notifier, dry_run, quiet=False, applier=None) -
                     pushed = notifier.listing(listing, said, score,
                                               [p.label for p in parts if p.chip and not p.points] + holds(parts), level)
             store.add(listing, verdict, notified=pushed)
+            if fresh and applier and level in AUTO_TIERS and listing.source in FORMS:
+                # what its ad asks you to write, drafted now (asks.py): ✉ Apply needn't wait for Claude
+                asks.prepare(cfg, cfg["run"]["db_path"], listing, load_profile(cfg["apply"]["profile"])[0])
             if fresh and applier:
                 applier.auto(listing, verdict, level, store, holds(parts))
     except Blocked as e:

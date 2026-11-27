@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from . import app, apply, area, avoid, geo, keep, messenger, net, phone, replies, update
+from . import app, apply, area, asks, avoid, geo, keep, messenger, net, phone, replies, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -327,6 +327,14 @@ class Handler(BaseHTTPRequestHandler):
             profile, problem = apply.load_profile(self.cfg["apply"]["profile"])
             if problem:
                 return self._send(409, problem.encode())
+            # The ad it's for (as for /api/apply-report): what it asks you to write gets added (asks.py).
+            q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+            with self._store() as store:
+                key = apply.key_of(store, q.get("site", ""), q.get("ad", ""), q.get("key"))
+                row = key and store.row(key)
+                follow_up = q.get("site") == "everreal" or (self.applier.steps.get(key) or {}).get("follow")
+                if row and not follow_up:  # not a form a landlord's mail asked for: you've written to them already
+                    profile = asks.for_helper(self.cfg, store, row.listing, profile)
             return self._send(200, json.dumps(profile, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.applier and path == "/api/is24-sync":  # the helper, on an ImmoScout24 page: read its messages now?
             q = parse_qs(urlsplit(self.path).query)

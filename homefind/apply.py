@@ -91,7 +91,8 @@ CAPTCHA_MAX_BYTES = 400_000  # the security check's picture, as a data: URL (Imm
 
 
 def load_profile(path: str) -> tuple[dict | None, str | None]:
-    """apply.toml's message and form fields, or why it can't be used."""
+    """apply.toml's message, form fields and facts (for what ads ask in your message, see asks.py), or why it
+    can't be used."""
     p = Path(path)
     if not p.exists():
         return None, f"no {p.name} yet: copy apply.example.toml to {p.name} and fill it in"
@@ -103,7 +104,7 @@ def load_profile(path: str) -> tuple[dict | None, str | None]:
     message = str(data.get("message") or "").strip()
     if not message:
         return None, f"{p.name} has no message"
-    return {"message": message, "fields": data.get("form") or {}}, None
+    return {"message": message, "fields": data.get("form") or {}, "facts": str(data.get("facts") or "").strip()}, None
 
 
 def switches(store: Store) -> dict[str, bool]:

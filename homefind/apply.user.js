@@ -186,8 +186,8 @@
   };
 
   // ---- talking to homefind
-  const call = (method, path, body) => new Promise((done, fail) => GM_xmlhttpRequest({
-    method, url: HOMEFIND + path, timeout: 10000,
+  const call = (method, path, body, timeout = 10000) => new Promise((done, fail) => GM_xmlhttpRequest({
+    method, url: HOMEFIND + path, timeout,
     headers: { "Content-Type": "application/json" }, data: body ? JSON.stringify(body) : undefined,
     onload: (r) => r.status < 300 ? done(r.responseText ? JSON.parse(r.responseText) : null)
                                   : fail(Object.assign(new Error(r.responseText || `homefind answered HTTP ${r.status}`),
@@ -398,7 +398,7 @@
 
   // Fills in the form (opening it first if need be) and returns what it did, with the send button.
   // With `auto`, an ad the site says you've contacted before is left alone.
-  async function fill({ message, fields }, auto, how) {
+  async function fill({ message, fields, ask }, auto, how) {
     const already = textOf(document.body).match(/(bereits|schon) (kontaktiert|angefragt|eine nachricht)[^.]{0,40}|du hast [^.]{0,40}(kontaktiert|angefragt|eine nachricht gesendet)|nachricht (gesendet|verschickt) am [\d.]+/i)?.[0] ||
                     textOf(document.body).match(/already (contacted|enquired|inquired|messaged)[^.]{0,40}|(you've|you have) (contacted|messaged)[^.]{0,40}|message sent on [\d./]+/i)?.[0];
     if (already && auto) return { already };
@@ -424,8 +424,11 @@
     if (pressed.size) await sleep(500);  // let it finish appearing (and fill in what the site knows of you)
     const root = (bare && withSteps(bare)) || msg.closest("form") || msg.closest("[role=dialog], dialog") || document.body;
     const filled = [], unset = [];
+    let wrote = false;
     if (msg) {
+      wrote = true;
       put(msg, message);
+      if (ask) msg.style.outline = "3px solid #f5a524";  // with what the ad asks for: read it before sending
       if (msg.value.trim() !== message.trim()) unset.push(["Nachricht", "didn't take the text"]);
     }
 
@@ -562,7 +565,7 @@
     }
     const buttons = [...root.querySelectorAll("button, input[type=submit]")].filter(shown);
     const submit = buttons.find((b) => SUBMIT.test(textOf(b) || b.value)) || buttons.find((b) => b.type === "submit");
-    const done = { filled, unset, missing, preset, loggedOut, submit,
+    const done = { filled, unset, missing, preset, loggedOut, submit, wrote,
                    fields: controls.map((el) => [labels.get(el) + (radio(el) ? ` › ${labelOf(el)}` : ""),
                                                  el.tagName.toLowerCase() + (el.type ? ":" + el.type : ""),
                                                  String(valueOf(el)).slice(0, 40),
@@ -585,7 +588,10 @@
     say("Filling in the form…");
     tell("filling", "Filling in the form in Firefox…");
     try {
-      const profile = await call("GET", `/api/apply-profile?version=${VERSION}`);
+      // For this ad: what it asks you to write gets added, which can take Claude a minute or two (asks.py).
+      const r0 = ref() || {};
+      const asking = new URLSearchParams({ version: VERSION, site: r0.site || "", ad: r0.ad || "", ...(r0.key ? { key: r0.key } : {}) });
+      const profile = await call("GET", `/api/apply-profile?${asking}`, undefined, 150000);
       const gone = takenDown();
       if (gone) {
         const note = `Not applied: ${SITE.name} took the ad down (“${gone}”).`;
@@ -604,7 +610,9 @@
         return tell("failed", note);
       }
       const press = sendName(r.submit);
+      // A message with a paragraph homefind wrote for what the ad asks: never sent without you reading it.
       const problems = [...(r.error ? [r.error] : []), ...(r.loggedOut ? [`you're not logged in to ${SITE.name}`] : []),
+                        ...(profile.ask && r.wrote ? [profile.ask.note] : []),
                         ...(r.unset || []).map(([label, why]) => `${label}: ${why}`),
                         ...(r.missing || []).map((label) => `${label}: apply.toml doesn't say`),
                         ...(r.preset || []).map(([label, value]) => `${label}: left at ${SITE.name}'s “${value}”, apply.toml doesn't say`)];

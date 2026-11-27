@@ -98,6 +98,10 @@ DEFAULTS: dict = {
         "profile": "apply.toml",
         "max_per_day": 10,  # Full auto sends at most this many a day (counting ✉ Apply's sends)
         "firefox": "",      # Firefox to open ads in (Full auto); empty = Windows' one under WSL, else any
+        # What an ad asks you to put in your message gets drafted by Claude Code (asks.py): the claude
+        # command (empty = the one on PATH or in ~/.local/bin), and the model it uses.
+        "claude": "",
+        "claude_model": "sonnet",
     },
     # Landlords' replies, read from your mailbox (see replies.py); off until user and password are set,
     # in config.local.toml: they're the keys to your mail.

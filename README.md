@@ -405,6 +405,22 @@ telling which one a form is for): apply there, and Mark applied.
   on the card and (with Full auto) on your phone. `max_per_day` is under
   `[apply]` in `config.toml`.
 
+  An ad that asks for things in your first message ("Bitte schickt mit der
+  ersten Nachricht: Anzahl der Personen, Beruf und Nettoeinkommen …", nearly
+  every private one on Kleinanzeigen) gets a short paragraph that answers it,
+  added to your message before its closing lines. Claude Code writes it (the
+  `claude` command, logged in, run with no tools; `claude_model` under
+  `[apply]`) from your message, the `[form]` details and the `facts` in
+  `apply.toml`. It leaves out what your message already says, writes your
+  income only when the ad asks for it, and never adds your phone number or
+  e-mail. Anything none of those say stays a `[[placeholder]]`. A message
+  with one of these paragraphs is **never sent by itself**: the form waits in
+  Firefox with the message box outlined in orange, and the card (and your
+  phone, with Full auto) shows the paragraph. Read it, change anything, and
+  press send. New Match and Good flats get theirs written as they come in,
+  so ✉ Apply needn't wait. If Claude can't be asked (logged out, say), the
+  ad's own words go in as the placeholder, and the card says why.
+
   When ImmoScout24 asks for a **security check** after Send (characters from a
   picture to type in, then Bestätigen), the message isn't sent yet. The helper
   hands the picture to homefind: you get a push, and the flat's card shows the
