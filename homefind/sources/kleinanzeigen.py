@@ -88,7 +88,9 @@ class Kleinanzeigen(Source):
         listing.description = grab("viewad-description-text") or listing.description
         locality = grab("viewad-locality")
         if locality:
-            listing.address = locality
+            # The street, when the seller gives it, is its own span before the locality: "Riehlstraße 8,"
+            street = (grab("street-address") or "").replace("\xa0", " ").strip(" ,")
+            listing.address = f"{street}, {locality}" if street else locality
             listing.zip_code = berlin_zip(locality) or listing.zip_code
         listed = _price(grab("viewad-price") or listing.signals.get("list_price"))
 
