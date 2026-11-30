@@ -162,7 +162,8 @@
     ["Haushaltsgröße", "Haushaltstyp", "Household size"], ["Einpersonenhaushalt", "Single-person household"],
     ["Zwei Erwachsene", "Two adults"], ["Familie", "Family"], ["Wohngemeinschaft", "Shared flat"],
     ["Erwachsene", "Adults"], ["Kinder", "Davon Kinder", "davon Anzahl Kinder", "Children"], ["Haustiere", "Pets", "Do you have pets?"],
-    ["Anzahl der einziehenden Personen", "Anzahl einziehende Personen", "Number of people in household", "Total number of people moving in"],
+    ["Anzahl der einziehenden Personen", "Anzahl einziehende Personen", "Gesamtzahl der einziehenden Personen",
+     "Number of people in household", "Total number of people moving in"],
     ["Beschäftigungsart", "Beschäftigungsstatus", "Employment type"],
     ["Angestellte:r", "Angestellte(r)", "Employee"], ["Arbeiter:in", "Arbeite(r)", "Worker"],
     ["Selbstständige:r", "Selbstständige(r)", "Self-employed"], ["Beamter:Beamtin", "Beamte(r)", "Civil servant"],
@@ -361,7 +362,11 @@
   const isOn = (el) => el.matches("input") ? el.checked : el.getAttribute("aria-checked") === "true" ||
                                                           !!el.querySelector("input:checked");
   const toggles = (el) => el.matches("[role=group]");  // (CONTROLS' row of buttons)
+  // A dropdown that's a text box to search its options in (ng-select's, on Wohnungshelden's Gewobag forms: Anrede),
+  // its pick shown next to it: the box around both, else null. Typing in it only searches; an option has to be picked.
+  const searchBox = (el) => el.matches("input[role=combobox]") && el.closest("ng-select") || null;
   const valueOf = (el) => toggles(el) ? textOf(el.querySelector(":scope > button[aria-pressed=true]"))
+    : searchBox(el) ? textOf(searchBox(el))
     : el.matches("input[type=checkbox], input[type=radio], [role=switch], [role=checkbox]") ? isOn(el)
     : el.tagName === "SELECT" ? (el.value === "" ? "" : el.selectedOptions[0]?.text.trim() ?? "")
     : el.matches("input, textarea") ? el.value : textOf(el);
@@ -451,7 +456,7 @@
     // Logged in: the site filled in your e-mail (or doesn't ask for it), before apply.toml could.
     const email = [...root.querySelectorAll("input")].find((el) => el.type === "email" || /^e-?mail/i.test(norm(labelOf(el))));
     const loggedIn = !email || email.disabled || email.readOnly || !!email.value;
-    const native = (el) => el.matches("input, select, textarea");
+    const native = (el) => el.matches("input, select, textarea") && !searchBox(el);
     // A label can be given a list: it's for forms that ask two things under one label (ImmoScout24's
     // "Beschäftigungsart" is Angestellte:r … or, on some ads, Befristet/Unbefristet). Each field with
     // that label gets the first of them it has an option for.
@@ -531,8 +536,12 @@
       await sleep(500);
     }
 
-    // Asked for, but neither the site nor apply.toml filled it in.
+    // Asked for, but neither the site nor apply.toml filled it in. Wohnungshelden's Gewobag form says so only with a
+    // star its stylesheet puts after the label, or (a box to tick) with Angular's mark on it while it's left empty.
+    const starred = (el) => [...(el.labels || [])].some((l) => ["::before", "::after"].some((p) => /\*/.test(getComputedStyle(l, p).content)));
+    const invalid = (el) => !!el.closest(".ng-untouched, .ng-touched")?.matches(".ng-invalid");
     const required = (el) => el.required || el.getAttribute("aria-required") === "true" || /\*\s*$/.test(labelOf(el)) ||
+      starred(el) || invalid(el) ||
       el.getAttribute("data-input-required") === "true" ||  // Kleinanzeigen's
       (radio(el) && (groupOf(el)?.getAttribute("aria-required") === "true" || /\*\s*$/.test(groupLabel(el))));
     const empty = (el) => radio(el) ? !optionsOf(el).some((o) => o.checked) : valueOf(el) === "" || valueOf(el) === false;

@@ -59,6 +59,9 @@ Unterlagen: Arbeitsvertrag, Gehaltsnachweise der letzten 3 Monate, Schufa-Auskun
 # Immowelt's. It asks for your address too (ImmoScout24 has it from your profile), and for
 # your e-mail unless you're logged in there.
 "Straße / Hausnummer" = "Musterstraße 1"
+# Wohnungshelden's Gewobag form asks for them apart.
+"Straße" = "Musterstraße"
+"Hausnummer" = "1"
 "PLZ" = "10115"
 "Ort" = "Berlin"
 # "E-Mail" = "max@example.com"
@@ -73,6 +76,10 @@ Unterlagen: Arbeitsvertrag, Gehaltsnachweise der letzten 3 Monate, Schufa-Auskun
 "Wie sind Sie auf uns aufmerksam geworden?" = "Inberlinwohnen.de"  # where homefind finds their flats
 # degewo's form (their own copy of Wohnungshelden's): who the request is for.
 "Stellen Sie diese Wohnungsanfrage für sich selbst" = "für mich selbst"
+# Gewobag's (on Wohnungshelden): a mobile number besides Telefonnummer, and a box to tick that your
+# details are true and you've read their privacy notice.
+"Mobilfunknummer" = "+49 151 00000000"
+"Hiermit bestätigen Sie, dass die von Ihnen gemachten Angaben den Tatsachen entsprechen" = true
 # HOWOGE's request form: three notes to confirm you've read, each before Weiter.
 "Ja, ich habe die Hinweise zum WBS zur Kenntnis genommen" = true
 "Ja, ich habe den Hinweis zum Haushaltsnettoeinkommen zur Kenntnis genommen" = true
