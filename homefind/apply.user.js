@@ -137,7 +137,8 @@
   const norm = (s) => String(s ?? "").replace(/[*\s]+/g, " ").trim().toLowerCase();
   const digits = (s) => String(s ?? "").replace(/\D/g, "");
   const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
-  const textOf = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  // (without the zero-width space MUI's dropdowns show when nothing's picked, on everreal)
+  const textOf = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim();
   // (a row of buttons where one stays pressed is one field too: everreal's "Do you have pets?" No | Yes)
   const CONTROLS = "input, select, textarea, [role=switch], [role=checkbox], [role=combobox], button[aria-haspopup=listbox], " +
                    "[role=group]:has(> button[aria-pressed])";
@@ -170,12 +171,13 @@
     ["Auszubildende:r", "Auszubildende(r)", "Trainee"], ["Student:in", "Studierende(r)", "Student"],
     ["Arbeitssuchende:r", "Arbeitssuchende(r)", "Job seeker"], ["Rentner:in", "Rentner(in)", "Retired"],
     ["Befristet", "Fixed-term"], ["Unbefristet", "Permanent"],
-    ["Monatliches netto Haushaltseinkommen", "Haushalts-Nettoeinkommen", "Monatliches Haushaltsnettoeinkommen", "Monthly net household income", "Net monthly income"],
+    ["Monatliches netto Haushaltseinkommen", "Haushalts-Nettoeinkommen", "Monatliches Haushaltsnettoeinkommen", "Monthly net household income", "Net monthly household income", "Net monthly income"],
     ["Bewerbungsunterlagen", "Application documents"], ["Vorhanden", "Available"], ["Nicht vorhanden", "Not available"],
     ["Nutzung für gewerbliche Zwecke", "Use for commercial purposes"],
     ["Mietrückstände in den letzten 5 Jahren", "Rent arrears in the last 5 years"],
     ["Insolvenzverfahren in den letzten 5 Jahren", "Insolvency proceedings in the last 5 years"],
-    ["Raucher:in", "Smoker"], ["Ja", "Yes"], ["Nein", "No"],
+    ["Raucher:in", "Smoker", "Does anyone in the household smoke?"],
+    ["Geburtsdatum", "Date of birth"], ["Beruf", "Occupation"], ["Arbeitgeber", "Employer name"], ["Ja", "Yes"], ["Nein", "No"],
     ["Anbieter:in darf dein Profil sehen", "Agent may view your profile", "Mein Profil mitsenden"],
     ["Anbieter:in folgen für Inserate & Profi-Tipps", "Follow agent for listings & pro tips"],
     ["Erhalte Angebote von Umzugsfirmen", "Receive offers from moving companies"],
@@ -321,10 +323,13 @@
   // "ab sofort" in a field that wants a date (Wohnungshelden's "Ab wann können Sie die Wohnung anmieten?",
   // TT.MM.JJJJ; everreal's "Desired move-in date", MM/DD/YYYY): today's.
   const DATE_MASK = /^((tt|dd)\.mm\.(jjjj|yyyy)|mm\/dd\/yyyy|dd\/mm\/yyyy)$/i;
+  // A date apply.toml gives as TT.MM.JJJJ (Geburtsdatum) goes in the field's order too.
   const asDate = (el, want) => {
-    if (!/^(ab )?sofort$/i.test(String(want))) return want;
+    const given = String(want).match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (!given && !/^(ab )?sofort$/i.test(String(want))) return want;
     const d = new Date(), two = (n) => String(n).padStart(2, "0");
-    const [day, month, year] = [two(d.getDate()), two(d.getMonth() + 1), d.getFullYear()];
+    const [day, month, year] = given ? [two(given[1]), two(given[2]), given[3]]
+                                     : [two(d.getDate()), two(d.getMonth() + 1), d.getFullYear()];
     if (el.type === "date") return `${year}-${month}-${day}`;
     const mask = (el.placeholder || "").toLowerCase();
     return mask === "mm/dd/yyyy" ? `${month}/${day}/${year}` : mask === "dd/mm/yyyy" ? `${day}/${month}/${year}`

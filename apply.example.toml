@@ -86,6 +86,11 @@ Unterlagen: Arbeitsvertrag, Gehaltsnachweise der letzten 3 Monate, Schufa-Auskun
 "Ja, ich habe den Hinweis zur Bonitätsauskunft zur Kenntnis genommen" = true
 # everreal's form, which Adler, core and others send you once you've applied: two statements it
 # requires, that your details are complete and true and that you can pay the deposit, rent and costs.
-# Its "Do you have pets?", "City", "Cell phone number", ... come from the fields above.
+# Its "Do you have pets?", "City", "Cell phone number", "Does anyone in the household smoke?", "Net monthly household income" ... come from the fields above.
+# It also asks these three ("Date of birth", "Occupation", "Employer name"); the date as TT.MM.JJJJ, which the
+# helper puts in the field's own order (everreal's is MM/DD/YYYY).
+"Geburtsdatum" = "01.01.1990"
+"Beruf" = "Softwareentwickler"
+"Arbeitgeber" = "Musterfirma GmbH"
 "Truthfulness confirmation" = true
 "Obligation confirmation" = true
