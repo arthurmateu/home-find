@@ -338,11 +338,18 @@ class Flat:
     ids: list[str] = field(default_factory=list)       # its ads' numbers
     places: list[tuple[str, str | None]] = field(default_factory=list)  # (street, house number), spelling-proof
     titles: list[str] = field(default_factory=list)    # folded
+    loose: list[re.Pattern] = field(default_factory=list)  # the long ones, give or take a short word (_loose)
     landlord: set[str] = field(default_factory=set)    # the telling words of the landlord's name
 
     @property
     def keys(self) -> list[str]:
         return [r.listing.key for r in self.rows]
+
+
+def _loose(title: str) -> re.Pattern:
+    """A long title, folded, as a landlord's own site may put it with a short word more between two of its words
+    (everreal's "2-Zimmer Altbau-Traum im Arminiuskiez!" for ImmoScout24's "2-Zimmer Altbau-Traum Arminiuskiez!")."""
+    return re.compile(r"\b" + r" (?:\S{1,3} )?".join(map(re.escape, title.split())) + r"\b")
 
 
 def _flat(rows: list[Row]) -> Flat:
@@ -361,6 +368,8 @@ def _flat(rows: list[Row]) -> Flat:
         title = _fold(listing.title)
         if len(title) >= 20 and title not in f.titles:
             f.titles.append(title)
+            if len(title) >= TITLE_START and len(title.split()) >= 4:
+                f.loose.append(_loose(title))
         f.landlord |= _landlord(listing.landlord)
     return f
 
@@ -493,6 +502,9 @@ def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str]) ->
                                and title.rfind(" ", 0, 40) >= TITLE_START):
             points, why = points + 60, why + ["the ad's title"]
             break
+    else:
+        if any(t.search(folded) for t in f.loose):
+            points, why = points + 60, why + ["the ad's title"]
     theirs = bool(f.landlord & sender)
     return points, 30 * theirs, why + [THEIRS] * theirs
 
