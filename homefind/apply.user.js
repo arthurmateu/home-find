@@ -371,13 +371,16 @@
     : el.tagName === "SELECT" ? (el.value === "" ? "" : el.selectedOptions[0]?.text.trim() ?? "")
     : el.matches("input, textarea") ? el.value : textOf(el);
   // Whether the field shows what it was given. Phone numbers and amounts go by their digits: a phone
-  // field may write the number its own way, or leave the country code to a picker next to it.
+  // field may write the number its own way, leave the country code to a picker next to it, or put the
+  // country code in for the 0 in front (Immowelt's: 0155 … shows as +49 155 …).
   const same = (have, want) => {
     if (typeof want === "boolean") return have === want;
     if (norm(have) === norm(want)) return true;
     if (!/^[+\d\s()\/.-]+$/.test(String(want))) return false;
-    const d = digits(have).replace(/^0+/, "");
-    return d.length >= Math.min(6, digits(want).length) && digits(want).endsWith(d);
+    const h = digits(have).replace(/^0+/, ""), w = digits(want).replace(/^0+/, "");
+    if (h === w) return true;
+    const [short, long] = h.length < w.length ? [h, w] : [w, h];
+    return short.length >= Math.min(6, w.length) && long.endsWith(short);
   };
   // Whether an amount falls in an option that names a range ("2.000 - 3.000 €", "2.000 € - 3.000 €",
   // "< 500 €", "> 5.000 €"): first going by from-up-to (500 in "500 - 1.000"), then taking either end
