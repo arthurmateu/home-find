@@ -71,7 +71,8 @@ LATE = timedelta(days=120)        # ... and this long after
 LANDLORD = timedelta(days=45)     # "the only flat of theirs you applied to lately": in this long before the mail
 COPY = timedelta(hours=1)         # a portal's mail with your message in it this soon after you applied: its copy
 PUSH_HOURS = 2         # a reply already older than this when it's read (the PC was off) isn't pushed
-AGAIN = timedelta(minutes=15)  # a mail about no flat you'd applied to is read again for this long (see check)
+AGAIN = timedelta(hours=1)  # a mail about no flat you'd applied to is read again for this long (see check): ImmoScout24's
+# Bewerbungsassistent applies before homefind's seen the ad, and the landlord can answer before it's marked applied
 AGAIN_SECONDS = 15     # ... and while there's one, Watcher looks this often for a flat just marked applied
 START_SECONDS = 20     # after homefind starts, before the first look
 SETTLE_SECONDS = 10    # once a mail's come in, before reading it: landlords' come in bunches (one per flat, seconds apart)
