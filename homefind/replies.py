@@ -62,7 +62,7 @@ CLOSED = ("turned_down", "withdrawn")  # stages after which a landlord's mail na
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
-RULES = 8              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+RULES = 9              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads, unless one of them by its ad number alone
 BY_NUMBER = 100        # ... _evidence's points for the ad number
@@ -141,7 +141,7 @@ SAYS = {
         r"selbstauskunft|schufa|bonität|gehalts(nachweis|abrechnung|bescheinigung)|einkommensnachweis|lohnabrechnung|"
         r"verdienstbescheinigung|unterlagen|nachweise|ausweiskopie|mietschuldenfreiheit|vormieterbescheinigung|"
         r"(?<!kontakt)(?<!widerrufs)formular|fragebogen|interessentenbogen|bewerberbogen|registrier|vervollständig|"
-        r"hochladen|ausfüllen|füllen sie|bestätigen sie|bitte bestätige|anfrage abschließen|"
+        r"hochladen|ausfüllen|füllen sie|bestätigen sie|bitte bestätige|anfrage (abschließen|abzuschließen)|"
         r"fehlenden? (angaben|informationen|unterlagen)|weitere (angaben|informationen) (über|von|zu) (ihnen|sie|ihrer)|"
         r"angaben (zu )?(machen|ergänzen)|proof of income|payslips|complete your (\S+ ){0,2}(inquiry|application|profile)|"
         r"\b(send|upload|provide|submit)\s+(\S+\s+){0,3}documents|fill (in|out)|questionnaire|\bplease register|"
@@ -156,8 +156,10 @@ DONE = re.compile(r"formularbestätigung|(für das|fürs|nach dem) ausfüllen|fo
                   r"thanks? (you )?for (completing|filling|submitting)|für\s+die\s+(eingereichten|übermittelten)\s+"
                   r"(informationen|angaben)|for\s+the\s+information\s+you\s+(have\s+)?(provided|submitted)", re.I)
 # The form a landlord's mail asks you to fill in, where it says (or its button links to): the municipal landlords'
-# (degewo's own, Gewobag's and berlinovo's on wohnungshelden), everreal's (Adler, Core, BEB+), immomio's (Gesobau).
+# (degewo's own, Gewobag's and berlinovo's on wohnungshelden), everreal's (Adler, Core, BEB+), immomio's (Gesobau),
+# polyEstate's (Covivio's "Cockpit", where "Ihre Anfrage abzuschließen": its sign-in link, for your surname).
 FORM = re.compile(r"https?://[^\s\"'<>\])]*(/property/application/form/|everreal\.co/(app|candidates)/public/apply/|"
+                  r"polyestate\.de/[\w-]+\?optin=|"
                   r"immomio\.(com|de)/(?!(de/)?(kontakt|datenschutz|impressum|agb|privacy))\w)[^\s\"'<>\])]*", re.I)
 
 
