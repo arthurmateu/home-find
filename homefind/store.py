@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
@@ -11,6 +12,10 @@ from typing import NamedTuple
 from .models import Listing
 from .rules import Verdict
 from .util import stamp
+
+# Set when a flat is marked applied (set_status): replies.Watcher reads again then the mail that just came in about
+# nothing you'd applied to, as a landlord's first mail can come in before the application is stamped.
+APPLIED = threading.Event()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS listings (
@@ -202,11 +207,14 @@ class Store:
         """Marked applied: records `applied_at` (and `applied_by`, if given). Hidden:
         keeps what it had; back to its tier's tab: drops it."""
         with self.db:
-            return self.db.execute("UPDATE listings SET status = ?, status_if_back = ?, hide_at = NULL,"
+            done = self.db.execute("UPDATE listings SET status = ?, status_if_back = ?, hide_at = NULL,"
                                    " applied_at = CASE ? WHEN 'applied' THEN ? WHEN 'hidden' THEN applied_at END,"
                                    " applied_by = CASE ? WHEN 'applied' THEN COALESCE(?, applied_by)"
                                    " WHEN 'hidden' THEN applied_by END WHERE key = ?",
                                    (status, status, status, applied_at, status, applied_by, key)).rowcount == 1
+        if done and status == "applied":
+            APPLIED.set()
+        return done
 
     def todos_done(self) -> set[str]:
         """The replies whose to-do you ticked off (see tick)."""

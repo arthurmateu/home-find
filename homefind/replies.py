@@ -45,7 +45,7 @@ from urllib.parse import quote, unquote
 from . import apply, told
 from .notify import Notifier, headline
 from .rules import street_key
-from .store import Row, Store
+from .store import APPLIED, Row, Store
 from .util import stamp, street_of, text as html_text
 
 log = logging.getLogger("homefind")
@@ -70,6 +70,8 @@ LATE = timedelta(days=120)        # ... and this long after
 LANDLORD = timedelta(days=45)     # "the only flat of theirs you applied to lately": in this long before the mail
 COPY = timedelta(hours=1)         # a portal's mail with your message in it this soon after you applied: its copy
 PUSH_HOURS = 2         # a reply already older than this when it's read (the PC was off) isn't pushed
+AGAIN = timedelta(minutes=15)  # a mail about no flat you'd applied to is read again for this long (see check)
+AGAIN_SECONDS = 15     # ... and while there's one, Watcher looks this often for a flat just marked applied
 START_SECONDS = 20     # after homefind starts, before the first look
 SETTLE_SECONDS = 10    # once a mail's come in, before reading it: landlords' come in bunches (one per flat, seconds apart)
 BATCH = 100            # mails whose headers are fetched in one go
@@ -772,14 +774,31 @@ def check(cfg: dict, store: Store, notifier: Notifier | None = None, dry_run: bo
         else:
             uids = [u for u in _search(imap, ["UID", f"{saved['uid'] + 1}:*"]) if u > saved["uid"]]
             top = max([saved["uid"], *uids])
+        # A landlord's first mail can come in before the application's stamped (everreal's "Complete your inquiry"
+        # and degewo's "Bestätigung" come as it's sent, the stamp up to a minute or two later): read then, it's
+        # about no flat you applied to. So one like that is read again (replies_again) for AGAIN after it came in, each time.
+        again = [] if first else [a for a in json.loads(store.meta_get("replies_again") or "[]")
+                                  if datetime.now() - datetime.fromisoformat(a["at"]) < AGAIN and a["uid"] not in uids]
+        uids = sorted({*uids, *(a["uid"] for a in again)})
+        missed = []
         threads = {} if dry_run else store.reply_threads()
         earliest = min(f.since for f in todo) - EARLY
         for i in range(0, len(uids), BATCH):
             for head in _heads(imap, uids[i:i + BATCH], gmail):
+                verdicts = []
+
+                def heard(when, sender, subject, verdict):
+                    verdicts.append((when, verdict))
+                    if seen:
+                        seen(when, sender, subject, verdict)
+
                 found += _one(cfg, store, imap, head, todo, threads, mine, addresses, earliest, first, dry_run,
-                              notifier, seen)
+                              notifier, heard)
+                if verdicts and verdicts[-1][1].startswith(ABOUT_NONE) and datetime.now() - verdicts[-1][0] < AGAIN:
+                    missed.append({"uid": head.uid, "at": stamp(verdicts[-1][0])})
         if not dry_run:
             store.meta_set("replies_uid", json.dumps({"folder": folder, "validity": validity, "uid": top}))
+            store.meta_set("replies_again", json.dumps(missed))
     finally:
         try:
             imap.logout()
@@ -852,6 +871,9 @@ def _one(cfg, store, imap, head: Head, todo, threads, mine, addresses, earliest,
     return take(cfg, store, mail, todo, threads, first, dry_run, notifier, said, _gmail_link(cfg["replies"], mail.id))
 
 
+ABOUT_NONE = "not about a flat you applied to"
+
+
 def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=None, said=lambda verdict: [],
          link: str | None = None, says: tuple[str, bool] | None = None) -> list[dict]:
     """A message from a landlord (a mail, or one on ImmoScout24: see messenger.py): kept, with the flat it's about
@@ -860,7 +882,7 @@ def take(cfg, store, mail: Mail, todo, threads, first, dry_run=False, notifier=N
     k, automatic = says or kind(mail)
     f, why = match(todo, mail, threads, automatic)
     if not f:
-        return said(f"not about a flat you applied to{': ' + why[0] if why else ''}")
+        return said(f"{ABOUT_NONE}{': ' + why[0] if why else ''}")
     rows = [store.row(key) or r for key, r in zip(f.keys, f.rows)]
     before = next((r.stage for r in rows if r.stage), None)
     stage = stage_for(k, automatic)
@@ -1019,8 +1041,10 @@ class Watcher:
         self.said: str | None = None  # the problem last logged, so it's logged once
         self.idle = _Idle(cfg["replies"]) if cfg["replies"].get("idle", True) else None
         self.idle_said: str | None = ""  # the same for watching it ("": not watched yet)
+        self.again = False  # there's a mail to read again once a flat's marked applied (check's replies_again)
 
     def once(self) -> None:
+        APPLIED.clear()  # one marked applied from here on gets it read again
         with Store(self.cfg["run"]["db_path"]) as store:
             was = status(store, self.cfg) or {}
             try:
@@ -1035,6 +1059,7 @@ class Watcher:
             if self.said:
                 log.info("replies: reading the mailbox works again")
             self.said = None
+            self.again = json.loads(store.meta_get("replies_again") or "[]") != []
             if self.applier:  # a form a landlord's mail asks for: the helper fills it in (and sends it) by itself
                 try:
                     self.applier.follow_up(store, follow_ups(store, found))
@@ -1053,12 +1078,23 @@ class Watcher:
             if self.casa:
                 self.casa.poke()
 
+    def _applied(self) -> bool:
+        """A flat's just been marked applied while there's a mail to read again for it (check's replies_again)."""
+        return self.again and APPLIED.is_set()
+
+    def _nap(self, until: float) -> None:
+        while (left := until - time.monotonic()) > 0 and not self._applied():
+            time.sleep(min(left, AGAIN_SECONDS) if self.again else left)
+
     def wait(self) -> None:
-        """Until a mail comes in, or `every_minutes` pass; just the latter when the mailbox can't be watched."""
+        """Until a mail comes in, or `every_minutes` pass; just the latter when the mailbox can't be watched. Sooner
+        when a flat's marked applied while there's a mail to read again (replies_again): it may be about that one."""
         until = time.monotonic() + float(self.cfg["replies"]["every_minutes"]) * 60
         if self.idle:
             try:
-                came = self.idle.wait(until)
+                came = False
+                while not came and time.monotonic() < until and not self._applied():
+                    came = self.idle.wait(min(until, time.monotonic() + AGAIN_SECONDS) if self.again else until)
             except Exception as e:  # noqa: BLE001 - it's read every `every_minutes` all the same
                 self.idle.close()
                 problem = _problem(e, self.cfg["replies"]["imap_host"])
@@ -1073,7 +1109,7 @@ class Watcher:
                 if came:
                     time.sleep(SETTLE_SECONDS)
                     return
-        time.sleep(max(until - time.monotonic(), 0))
+        self._nap(until)
 
     def _run(self) -> None:
         time.sleep(START_SECONDS)
