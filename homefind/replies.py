@@ -9,9 +9,9 @@ days); then it carries on from the last mail it saw.
 
 A mail is about a flat you applied to (web.flats) when it names it (_evidence): the ad's number,
 as in its link; its street and house number; or its title. Or the landlord's name is the sender's
-and that's the only flat of theirs you applied to lately, or it's in the thread of an earlier
-reply about the flat. Either way it came after you applied (on ImmoScout24: when its messenger says you
-did, which can be before homefind's seen the ad). A mail naming several flats is a list
+and that's the only flat of theirs you applied to lately (of those still going, if there are more), or it's
+in the thread of an earlier reply about the flat. Either way it came after you applied (on ImmoScout24: when
+its messenger says you did, which can be before homefind's seen the ad). A mail naming several flats is a list
 of ads, not a reply; a portal's mail only counts when it tells you of a message (not its search
 alerts or its copy of yours: PORTAL_NEWS, PORTAL_OTHER).
 
@@ -57,6 +57,7 @@ log = logging.getLogger("homefind")
 KINDS = ("booked", "viewing", "turned_down", "asks", "reply", "unread", "auto")
 STAGE_OF = {"booked": "viewing", "viewing": "invited", "turned_down": "turned_down", "asks": "replied",
             "reply": "replied"}  # unread, auto: none
+CLOSED = ("turned_down", "withdrawn")  # stages after which a landlord's mail naming no flat is about another of theirs
 # A stage only moves up this. withdrawn: you're not interested any more (on the Applied tab), and that's that.
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
@@ -535,6 +536,8 @@ def match(flats: list[Flat], mail: Mail, threads: dict[str, str], automatic: boo
     if len(named) >= LIST_OF_ADS:
         return None, [f"names {len(named)} flats: a list of ads"]
     theirs = [s for s in scored if s[1] and s[3].since >= mail.at - LANDLORD]
+    if len(theirs) > 1:  # of those, the one still going: the others have had their answer (CLOSED)
+        theirs = [s for s in theirs if not any(r.stage in CLOSED for r in s[3].rows)] or theirs
     if len(theirs) == 1:
         theirs[0][1] += 30
         theirs[0][2] = theirs[0][2] + ["the only one of theirs you applied to lately"]
