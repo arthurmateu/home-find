@@ -10,7 +10,8 @@ days); then it carries on from the last mail it saw.
 A mail is about a flat you applied to (web.flats) when it names it (_evidence): the ad's number,
 as in its link; its street and house number; or its title. Or the landlord's name is the sender's
 and that's the only flat of theirs you applied to lately, or it's in the thread of an earlier
-reply about the flat. Either way it came after you applied. A mail naming several flats is a list
+reply about the flat. Either way it came after you applied (on ImmoScout24: when its messenger says you
+did, which can be before homefind's seen the ad). A mail naming several flats is a list
 of ads, not a reply; a portal's mail only counts when it tells you of a message (not its search
 alerts or its copy of yours: PORTAL_NEWS, PORTAL_OTHER).
 
@@ -352,9 +353,14 @@ def _loose(title: str) -> re.Pattern:
     return re.compile(r"\b" + r" (?:\S{1,3} )?".join(map(re.escape, title.split())) + r"\b")
 
 
-def _flat(rows: list[Row]) -> Flat:
+def _flat(rows: list[Row], on_is24: dict[str, dict] | None = None) -> Flat:
+    """`on_is24`: messenger.yours, whose "first" is when an ad's application really went out on ImmoScout24, which
+    can be well before it's stamped: its own Bewerbungsassistent sends one before homefind's even seen the ad, and
+    the landlord's first mail can come in between."""
+    sent = [o["first"] for r in rows if r.listing.source == "immoscout"
+            and (o := (on_is24 or {}).get(r.listing.key.partition(":")[2])) and o.get("first")]
     dates = [r.applied_at for r in rows if r.applied_at] or [min(r.first_seen for r in rows)]
-    f = Flat(rows, datetime.fromisoformat(min(dates)))
+    f = Flat(rows, datetime.fromisoformat(min(dates + sent)))
     for r in rows:
         listing = r.listing
         if len(listing.id) >= 6:
@@ -375,8 +381,9 @@ def _flat(rows: list[Row]) -> Flat:
 
 
 def flats(cfg: dict, store: Store) -> list[Flat]:
-    from . import web  # web's payload has the replies
-    return [_flat(rows) for rows in web.flats(cfg, store) if any(r.applied for r in rows)]
+    from . import messenger, web  # web's payload has the replies; messenger reads with these
+    on_is24 = messenger.yours(store)
+    return [_flat(rows, on_is24) for rows in web.flats(cfg, store) if any(r.applied for r in rows)]
 
 
 @dataclass
