@@ -350,8 +350,9 @@ def boost(cfg: dict, listing: Listing, place: dict | None, trips: dict | None) -
 
 
 def goes(daily: dict, frm: tuple[float, float]) -> bool:
-    """Whether a [bonus] daily place counts for a flat at `frm`: one with `city` ("Potsdam") only for flats
-    there (area.city_at), so an office in Potsdam says nothing about a flat in Berlin; the rest for all."""
+    """Whether a [bonus] daily place counts for a flat at `frm`: one with `city` ("Potsdam", "Berlin") only for
+    flats there (area.city_at), so an office in Potsdam says nothing about a flat in Berlin, nor the shuttle
+    from Westkreuz about one in Potsdam; the rest for all."""
     return not daily.get("city") or area.city_at(*frm) == daily["city"]
 
 
