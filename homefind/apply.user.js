@@ -212,6 +212,12 @@
     return r ? call("POST", "/api/apply-report", { ...r, step, ...body }).catch(() => {}) : Promise.resolve();
   };
   const tell = (step, note, by) => report(step, { note, by });
+  // A pause between two clicks. In a tab out of sight (behind homefind's own, or the window down while you answer on
+  // the phone) Firefox makes a timer wait a second or more, so there homefind keeps the time.
+  const pause = (ms) => document.hidden ? call("GET", `/api/apply-pause?ms=${Math.round(ms)}`, null, ms + 5000).catch(() => sleep(ms))
+                                        : sleep(ms);
+  // How long a security check's report waits at homefind for your answer, which comes back the moment you give it.
+  const ANSWER_WAIT = 20;
 
   // ---- the box in the corner: what it did, and "✉ Fill in" (or "⟳ Update helper", see offerUpdate)
   let box;
@@ -705,17 +711,20 @@
         body.image = snapshot(img);
         if (!body.image) return;
       }
-      const said = await call("POST", "/api/apply-report", body);
+      body.wait = ANSWER_WAIT;
+      const said = await call("POST", "/api/apply-report", body, (ANSWER_WAIT + 10) * 1000);
       relay.sent = said?.again ? null : src;
       if (!said?.answer || said.src !== src || relay.answered === src) return;
-      const form = img.closest("form");
+      const now = checkPicture();  // it waited for you: still the same picture?
+      if (!now || now.getAttribute("src") !== src) return;
+      const form = now.closest("form");
       const box = form?.querySelector('input[name="userAnswer"], input:not([type=hidden])');
       const ok = form?.querySelector("button[type=submit], input[type=submit]");
       if (!box || !ok) return;
       relay.answered = src;
       relay.used = true;
       put(box, said.answer);
-      await sleep(300);
+      await pause(300);
       say("Typing in the answer from homefind…");
       ok.click();
     } catch { /* homefind away for a moment: asked again in a bit */ } finally {
@@ -762,12 +771,14 @@
              text: cut(textOf(document.body), 1500), shadowHosts: hosts, items };
   }
   function watchWall(there) {
-    let last = "", sent = 0;
+    let last = "", sent = 0, looked = 0;
     const started = Date.now();
     const tick = () => {
       if (there() || !botCheck() || Date.now() - started > 30 * 60 * 1000) return clearInterval(timer);
       relayWall();
-      if (sent >= 8) return;
+      // Going through the whole page is slow: every few seconds is enough (and leaves a tab out of sight its time).
+      if (sent >= 8 || Date.now() - looked < 5000) return;
+      looked = Date.now();
       let wall;
       try { wall = describeWall(); } catch (e) { wall = { error: String(e) }; }
       const sig = JSON.stringify(wall.items?.map((it) => [it.tag, it.class, it.src, it.text, it.bg]) ?? wall);
@@ -776,7 +787,7 @@
       sent++;
       report("wall", { url: location.href, wall });
     };
-    const timer = setInterval(tick, 1000);  // also how soon your picks on the card come back
+    const timer = setInterval(tick, 1000);  // a new puzzle goes to homefind within a second (your picks come back at once)
     tick();
   }
   // ImmoScout24's AWS WAF puzzle ("Die Taschen auswählen"): its 3×3 pictures are one canvas in <awswaf-captcha>'s
@@ -813,20 +824,26 @@
                        return [(r.left - at.left) / at.width, (r.top - at.top) / at.height, r.width / at.width, r.height / at.height];
                      }) } };
       if (src !== wallRelay.sent) body.image = image;
-      const said = await call("POST", "/api/apply-report", body);
+      body.wait = ANSWER_WAIT;
+      const said = await call("POST", "/api/apply-report", body, (ANSWER_WAIT + 10) * 1000);
       wallRelay.sent = said?.again ? null : src;
       if (!said?.answer || said.src !== src || wallRelay.answered === src) return;
+      // It waited for you: still the same puzzle, with nothing picked in Firefox meanwhile (ticks change the picture)?
+      const now = wallPuzzle();
+      let again = null;
+      try { again = now && `awswaf:${fnv(now.canvas.toDataURL("image/jpeg", 0.9))}`; } catch { /* can't tell: leave it */ }
+      if (again !== src) return;
       wallRelay.answered = src;
       if (said.answer === "new") {
         say("Getting a new puzzle for homefind…");
-        p.refresh?.click();
+        now.refresh?.click();
         return;
       }
       say("Picking the pictures from homefind…");
-      const want = said.answer === "none" ? [] : said.answer.split(",").map((n) => p.cells[Number(n) - 1]).filter(Boolean);
+      const want = said.answer === "none" ? [] : said.answer.split(",").map((n) => now.cells[Number(n) - 1]).filter(Boolean);
       for (const cell of want) {
         if (!ticked(cell)) cell.click();
-        await sleep(250 + Math.random() * 250);
+        await pause(250 + Math.random() * 250);
       }
       if (want.some((cell) => !ticked(cell))) {  // it didn't take the clicks: it's yours to pass in Firefox
         wallRelay.stuck = true;
@@ -834,8 +851,8 @@
         say(note, "wait");
         return tell("ready", note);
       }
-      await sleep(300);
-      p.verify?.click();
+      await pause(300);
+      now.verify?.click();
     } catch { /* homefind away for a moment: asked again in a bit */ } finally {
       wallRelay.busy = false;
     }

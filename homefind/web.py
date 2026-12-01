@@ -39,8 +39,10 @@ STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it", "withd
 PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items()}
 # Only for the Firefox helper, on this PC: never answered for the phone (your profile from apply.toml above all).
 WAIT_SECONDS = 25  # /api/apply-wait's longest answer: well under nginx's 60 s, on the phone's way here
+ANSWER_WAIT = 20   # how long the helper's report of a security check waits for your answer (see Handler._apply)
+PAUSE_MS = 3000    # /api/apply-pause's longest
 HELPER_ONLY = {"/homefind.user.js", "/api/apply-profile", "/api/is24-sync", "/api/apply-hello",
-               "/api/apply-report", "/api/is24-messages"}
+               "/api/apply-report", "/api/is24-messages", "/api/apply-pause"}
 # A flat on several sites: its card shows and opens the first of these sites' ads that's online. berlinovo's own
 # before ImmoScout24's: applying where the landlord put it up first may put you at the front of its queue.
 FIRST_CHOICE = ("berlinovo", "immoscout")
@@ -312,6 +314,15 @@ class Handler(BaseHTTPRequestHandler):
             while (now := self.applier.changes()) == since and time.monotonic() < end:
                 time.sleep(0.3)
             return self._send(200, json.dumps({"since": now}).encode(), "application/json; charset=utf-8")
+        if self.applier and path == "/api/apply-pause":
+            # The helper's pause between two clicks in a tab out of sight, where Firefox lets its own timers
+            # wait a second or more: an answer from here comes in on time.
+            try:
+                ms = float(parse_qs(urlsplit(self.path).query).get("ms", ["0"])[0])
+            except ValueError:
+                ms = 0
+            time.sleep(min(max(ms, 0), PAUSE_MS) / 1000)
+            return self._send(204)
         if self.applier and path == "/homefind.user.js":  # the Firefox helper, for Tampermonkey to install
             with self._store() as store:
                 script = apply.userscript(self.cfg, store)
@@ -519,6 +530,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, b"bad request")
         if path == "/api/apply-report" and body.get("step") not in (*apply.STEPS, "form", "wall", "gone"):
             return self._send(400, b"bad step")
+        waiting = None
         with self._store() as store:
             if path == "/api/apply-switches":
                 now = apply.set_switches(store, body)
@@ -535,9 +547,13 @@ class Handler(BaseHTTPRequestHandler):
                     said = (found and self.applier.answer_for(found, src)) or {}
                     if found and not said and not self.applier.has_picture(found, src):
                         said = {"again": True}  # homefind restarted (or moved on): the picture once more
-                    return self._send(200 if found else 404, json.dumps(said).encode(), "application/json; charset=utf-8")
-                self._changed()  # it may have just been sent
-                return self._send(204 if found else 404)
+                    wait = body.get("wait")
+                    if not (found and not said and isinstance(wait, (int, float)) and wait > 0):
+                        return self._send(200 if found else 404, json.dumps(said).encode(), "application/json; charset=utf-8")
+                    waiting = found, src, min(wait, ANSWER_WAIT)
+                else:
+                    self._changed()  # it may have just been sent
+                    return self._send(204 if found else 404)
             elif path == "/api/apply-captcha":  # your answer to a security check, from the flat's card
                 answer = body["answer"].strip()
                 if not 0 < len(answer) <= 40:
@@ -548,6 +564,15 @@ class Handler(BaseHTTPRequestHandler):
                 if self.phone and not self._open_on_pc(store, body["key"], body.get("how") or "fill"):
                     return self._send(404)
                 self.applier.opened(body["key"], send=body.get("how") == "send")
+        if waiting:
+            # A helper that asked to wait (`wait`: seconds) hears your answer the moment you give it, rather than
+            # when it next asks: Firefox runs a tab out of sight (behind homefind's own) on a slow clock.
+            found, src, wait = waiting
+            end = time.monotonic() + wait
+            while (not (said := self.applier.answer_for(found, src)) and self.applier.has_picture(found, src)
+                   and time.monotonic() < end):
+                time.sleep(0.1)
+            return self._send(200, json.dumps(said or {}).encode(), "application/json; charset=utf-8")
         self._send(204)
 
     def _open_on_pc(self, store: Store, key: str, how: str) -> bool:
