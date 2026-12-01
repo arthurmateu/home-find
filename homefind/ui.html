@@ -295,18 +295,23 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .area-sum b { color: var(--ink); font-weight: 600; }
 .area-sum .dirty { color: var(--warn); font-weight: 600; }
 .area-btns { display: inline-flex; gap: 6px; margin-left: auto; }
-.area-map { min-height: 120px; }
-.area-map svg { display: block; width: 100%; height: auto; max-height: 82vh; user-select: none; -webkit-user-select: none; }
+.area-map { min-height: 120px; position: relative; }
+.area-map svg { display: block; width: 100%; height: auto; max-height: 82vh; user-select: none; -webkit-user-select: none; touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent; }
+.area-map svg.panning, .area-map svg.panning .ot { cursor: grabbing; }
+.map-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.map-zoom button { appearance: none; border: 0; background: var(--card); color: var(--ink); font: 600 18px/1 system-ui, sans-serif; width: 32px; height: 32px; cursor: pointer; }
+.map-zoom button + button { border-top: 1px solid var(--line); }
+.map-zoom button:hover { background: var(--chip); }
 .ot { fill: var(--zone-none); stroke: var(--card); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .1s; }
 .ot.red { fill: var(--zone-red); } .ot.orange { fill: var(--zone-orange); }
 .ot:hover, .ot:focus-visible { filter: brightness(.88); outline: none; }
 .ot.at { stroke: var(--ink); stroke-width: 2.5; }
 .bz { fill: none; stroke: var(--muted); stroke-width: 1.6; vector-effect: non-scaling-stroke; pointer-events: none; }
 .ot-label { font-family: system-ui, sans-serif; font-weight: 600; font-size: var(--label, 11px); fill: var(--ink); text-anchor: middle; dominant-baseline: middle; pointer-events: none;
-            paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+            paint-order: stroke; stroke: var(--card); stroke-width: calc(var(--label, 11px) * 3 / 11); stroke-linejoin: round; }
 .pin { fill: var(--pill-blue); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .pin-label { font-family: system-ui, sans-serif; font-weight: 700; font-size: var(--label, 11px); fill: var(--pill-blue); pointer-events: none;
-             paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+             paint-order: stroke; stroke: var(--card); stroke-width: calc(var(--label, 11px) * 3 / 11); stroke-linejoin: round; }
 .pin.pill-pink { fill: var(--pill-pink); } .pin-label.pill-pink { fill: var(--pill-pink); }  /* its own colour; the pale light-blue stays blue here */
 .area-info { min-height: 3em; margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
 .area-info b { color: var(--ink); }
@@ -438,7 +443,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
       </div>
       <div class="area-map" id="area-map"></div>
       <p class="area-info" id="area-info" aria-live="polite">Click a neighbourhood to paint it; click it again to clear it.
-        With a mouse, drag to paint several.</p>
+        Drag to move the map, scroll or pinch to zoom; Shift+drag paints several.</p>
       <div class="area-lists" id="area-lists"></div>
     </section>
     <section class="set-block" aria-labelledby="set-avoid-h" id="set-avoid">
@@ -1600,7 +1605,9 @@ function drawArea() {
                            `aria-label="${esc(o.name)} (${esc(o.district)})"></path>`).join("") +
     m.districts.map((d) => `<path class="bz" d="${d.d}"></path>`).join("") +
     m.ortsteile.map((o) => `<text class="ot-label" x="${o.x}" y="${o.y}" data-name="${esc(o.name)}">${esc(o.name)}</text>`).join("") +
-    pins + "</svg>";
+    pins + "</svg>" +
+    `<div class="map-zoom"><button type="button" data-zoom="in" aria-label="Zoom in">+</button>` +
+    `<button type="button" data-zoom="out" aria-label="Zoom out">−</button></div>`;
   paintArea();
   frame();
 }
@@ -1619,10 +1626,45 @@ function frame() {
     box = [x0, y0, x1 - x0, y1 - y0].map((v) => +v.toFixed(1));
   }
   svg.setAttribute("viewBox", box.join(" "));
-  $("area-zoom").textContent = AREA.zoom ? "All of the map" : "Zoom to the area";
-  $("area-zoom").setAttribute("aria-pressed", String(!AREA.zoom));
+  zoomButton();
   AREA.fitted = "";
   fitLabels();
+}
+function zoomButton() {
+  $("area-zoom").textContent = AREA.zoom ? "All of the map" : "Zoom to the area";
+  $("area-zoom").setAttribute("aria-pressed", String(!AREA.zoom));
+}
+// Moving and zooming by hand: the view keeps its shape (so the map doesn't change height), goes no further out than
+// all of the map and no further in than a 15th of it, and keeps its middle on the map. `anchor` (map units) ends up
+// under the screen point `at`, read with the view as it was when the gesture began (`from`).
+function viewFrom(from, f, anchor, at) {
+  const m = AREA.map, [x0, y0, w0, h0] = from.box, aspect = h0 / w0;
+  f = Math.min(Math.max(f, m.width / 15 / w0), Math.max(m.width, m.height / aspect) / w0);
+  const p = new DOMPoint(at.x, at.y).matrixTransform(from.inv);  // the screen point in the old view's map units
+  let x = anchor.x - f * (p.x - x0), y = anchor.y - f * (p.y - y0);
+  const w = w0 * f, h = h0 * f;
+  x = w >= m.width ? (m.width - w) / 2 : Math.min(Math.max(x, -w / 2), m.width - w / 2);  // all of it across: in the middle
+  y = h >= m.height ? (m.height - h) / 2 : Math.min(Math.max(y, -h / 2), m.height - h / 2);
+  setView([x, y, w, h]);
+}
+function setView(box) {
+  const svg = $("area-map").querySelector("svg");
+  svg.setAttribute("viewBox", box.map((v) => +v.toFixed(1)).join(" "));
+  if (AREA.zoom) { AREA.zoom = false; zoomButton(); }
+  if (!AREA.raf) AREA.raf = requestAnimationFrame(() => { AREA.raf = 0; fitLabels(); });
+}
+function viewNow() {
+  const svg = $("area-map").querySelector("svg"), v = svg.viewBox.baseVal;
+  return { box: [v.x, v.y, v.width, v.height], inv: svg.getScreenCTM().inverse() };
+}
+const toMap = (from, pt) => new DOMPoint(pt.x, pt.y).matrixTransform(from.inv);
+function zoomAt(f, at) {
+  const from = viewNow();
+  viewFrom(from, f, toMap(from, at), at);
+}
+function zoomMiddle(f) {
+  const r = $("area-map").querySelector("svg").getBoundingClientRect();
+  zoomAt(f, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
 }
 // Names at about 11 px on screen, however wide the map is and however far it's zoomed in (a phone gets fewer): the
 // painted neighbourhoods' first, then the biggest, each where it roughly fits and doesn't run into one already
@@ -1704,25 +1746,72 @@ function paintOne(name, colour) {
   AREA.at = name;
   paintArea();
 }
+// A click (or tap) paints; a drag moves the map, two fingers pinch it; Shift+drag with a mouse paints every
+// neighbourhood it crosses the same as the first.
+const MOVE = { pointers: new Map(), from: null, anchor: null, d0: 0, click: null };
+const mid = () => { const ps = [...MOVE.pointers.values()]; return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: ps.reduce((a, p) => a + p.y, 0) / ps.length }; };
+const spread = () => { const [a, b] = [...MOVE.pointers.values()]; return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+function moveStart() {  // again whenever a finger comes or goes, from the view as it is then
+  if (!MOVE.pointers.size) { MOVE.from = null; return; }
+  MOVE.from = viewNow();
+  MOVE.anchor = toMap(MOVE.from, mid());
+  MOVE.d0 = spread();
+}
 $("area-map").addEventListener("pointerdown", (e) => {
+  if (!AREA.map || e.target.closest(".map-zoom") || (e.pointerType === "mouse" && e.button !== 0)) return;
   const p = e.target.closest(".ot");
-  if (!p || e.button !== 0) return;
-  AREA.drag = { colour: brushFor(p.dataset.name), mouse: e.pointerType === "mouse" };
-  paintOne(p.dataset.name, AREA.drag.colour);
-  if (AREA.drag.mouse) e.preventDefault();  // no text selection while dragging
+  if (e.shiftKey && e.pointerType === "mouse" && p) {
+    AREA.drag = { colour: brushFor(p.dataset.name), mouse: true };
+    paintOne(p.dataset.name, AREA.drag.colour);
+    e.preventDefault();  // no text selection while dragging
+    return;
+  }
+  e.preventDefault();
+  e.currentTarget.setPointerCapture(e.pointerId);
+  MOVE.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  MOVE.click = MOVE.pointers.size === 1 && p ? { name: p.dataset.name, x: e.clientX, y: e.clientY, slop: e.pointerType === "mouse" ? 4 : 10 } : null;
+  moveStart();
+});
+$("area-map").addEventListener("pointermove", (e) => {
+  if (!MOVE.pointers.has(e.pointerId)) return;
+  MOVE.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (MOVE.click && Math.hypot(e.clientX - MOVE.click.x, e.clientY - MOVE.click.y) <= MOVE.click.slop) return;
+  MOVE.click = null;
+  $("area-map").querySelector("svg").classList.add("panning");
+  viewFrom(MOVE.from, MOVE.d0 && spread() ? MOVE.d0 / spread() : 1, MOVE.anchor, mid());
+});
+function moveEnd(e) {
+  if (!MOVE.pointers.delete(e.pointerId)) return;
+  if (e.type === "pointerup" && MOVE.click && !MOVE.pointers.size) paintOne(MOVE.click.name, brushFor(MOVE.click.name));
+  MOVE.click = null;
+  if (!MOVE.pointers.size) $("area-map").querySelector("svg")?.classList.remove("panning");
+  moveStart();
+}
+$("area-map").addEventListener("pointerup", moveEnd);
+$("area-map").addEventListener("pointercancel", moveEnd);
+$("area-map").addEventListener("wheel", (e) => {
+  if (!AREA.map || !e.target.closest("svg")) return;
+  e.preventDefault();
+  const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+  zoomAt(Math.exp(Math.max(-100, Math.min(100, px)) * (e.ctrlKey ? 0.01 : 0.002)), { x: e.clientX, y: e.clientY });  // ctrlKey: a touchpad pinch
+}, { passive: false });
+$("area-map").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-zoom]");
+  if (b) zoomMiddle(b.dataset.zoom === "in" ? 1 / 1.5 : 1.5);
 });
 $("area-map").addEventListener("pointerover", (e) => {
   const p = e.target.closest(".ot");
   if (!p) return;
   if (AREA.drag?.mouse && e.buttons & 1) {
     if ((AREA.paint.get(p.dataset.name) || "") !== AREA.drag.colour) paintOne(p.dataset.name, AREA.drag.colour);
-  } else if (e.pointerType === "mouse" && AREA.at !== p.dataset.name) {
+  } else if (e.pointerType === "mouse" && !MOVE.pointers.size && AREA.at !== p.dataset.name) {
     AREA.at = p.dataset.name;
     paintArea();
   }
 });
 addEventListener("pointerup", () => { AREA.drag = null; });
 $("area-map").addEventListener("keydown", (e) => {
+  if (AREA.map && (e.key === "+" || e.key === "=" || e.key === "-")) { e.preventDefault(); zoomMiddle(e.key === "-" ? 1.5 : 1 / 1.5); return; }
   const p = e.target.closest(".ot");
   if (!p || (e.key !== "Enter" && e.key !== " ")) return;
   e.preventDefault();
