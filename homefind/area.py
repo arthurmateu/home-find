@@ -146,5 +146,5 @@ def view(cfg: dict) -> dict:
     """For the map in ⚙ Settings: Berlin, the picks, and the [bonus] daily places as pins."""
     area = cfg["area"]
     return {"map": berlin(), "red": area.get("red", []), "orange": area.get("orange", []), "half": HALF,
-            "pins": [{"name": d.get("name", ""), "lat": d["lat"], "lon": d["lon"]}
+            "pins": [{"name": d.get("name", ""), "lat": d["lat"], "lon": d["lon"], "pill": d.get("pill", "")}
                      for d in (cfg.get("bonus") or {}).get("daily", []) if "lat" in d and "lon" in d]}

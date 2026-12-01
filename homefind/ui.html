@@ -12,6 +12,7 @@
   --accent: #1f6f5c; --accent-ink: #fff; --warn: #a2560c; --warn-bg: #fdf1e3; --bad: #a3322a; --bad-bg: #fbeceb;
   --fav: #6e56cf; --fav-ink: #fff; --pro-bg: #e6f2ee;
   --pill-blue: #2563eb; --pill-blue-ink: #fff; --pill-light-blue: #d6e8fb; --pill-light-blue-ink: #174a7c;
+  --pill-pink: #b5179e; --pill-pink-ink: #fff;
   --zone-red: rgb(236, 92, 88); --zone-orange: rgb(255, 168, 76); --zone-none: #e2e2dc;
 }
 @media (prefers-color-scheme: dark) {
@@ -20,6 +21,7 @@
     --accent: #6fc2a9; --accent-ink: #0d2a22; --warn: #f0b36b; --warn-bg: #3a2a17; --bad: #f19a92; --bad-bg: #3a1d1b;
     --fav: #b4a5ff; --fav-ink: #1f1640; --pro-bg: #1b2e28;
     --pill-blue: #2f6bc9; --pill-blue-ink: #fff; --pill-light-blue: #a9d0f5; --pill-light-blue-ink: #0d2840;
+    --pill-pink: #c0399f; --pill-pink-ink: #fff;
     --zone-red: rgb(214, 78, 74); --zone-orange: rgb(230, 148, 60); --zone-none: #3a3a36;
   }
 }
@@ -166,6 +168,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
 /* [bonus] daily places' own colours (their pill), whichever row they're in */
 .chip.pill-blue { background: var(--pill-blue); color: var(--pill-blue-ink); }
 .chip.pill-light-blue { background: var(--pill-light-blue); color: var(--pill-light-blue-ink); }
+.chip.pill-pink { background: var(--pill-pink); color: var(--pill-pink-ink); }
 .chip.warn { background: var(--warn-bg); color: var(--warn); }  /* a warning, not a con: no fibre, but cable at 1 Gbit/s */
 /* The notes, summed up: a row per group, its name beside its chips. */
 .notes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 8px; align-items: baseline; }
@@ -304,6 +307,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .pin { fill: var(--pill-blue); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .pin-label { font-family: system-ui, sans-serif; font-weight: 700; font-size: var(--label, 11px); fill: var(--pill-blue); pointer-events: none;
              paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.pin.pill-pink { fill: var(--pill-pink); } .pin-label.pill-pink { fill: var(--pill-pink); }  /* its own colour; the pale light-blue stays blue here */
 .area-info { min-height: 3em; margin: 8px 0 4px; font-size: 13px; color: var(--muted); }
 .area-info b { color: var(--ink); }
 .area-lists { display: grid; gap: 4px; padding-bottom: 12px; font-size: 13px; }
@@ -781,7 +785,7 @@ function shortNote(t) {
 const BOLD_CON = 10;  // rating.HOLD: a Con of this many points or more is in bold (a motorway close by, a street you avoid)
 const CON = /^(heads-up|Nachmieter|asks for Ablöse|warm rent estimated|furnished|partly furnished|WBS|co-op)/;
 const PRO = /^(ImmoScout Plus|identity-verified)/;  // Plus members only: fewer can apply, and you're one
-const PILLS = new Set(["blue", "light-blue"]);  // [bonus] daily places' colours (pill in the config)
+const PILLS = new Set(["blue", "light-blue", "pink"]);  // [bonus] daily places' colours (pill in the config)
 function privateLandlord(l) {
   if (!l.notes.some((t) => t.startsWith("private landlord"))) return null;
   return l.notes.includes("identity-verified landlord")
@@ -1588,7 +1592,8 @@ function drawArea() {
   const m = AREA.map, [lon0, lat0, kx, ky] = m.project;
   const pins = AREA.pins.map((p) => {
     const x = ((p.lon - lon0) * kx).toFixed(1), y = ((lat0 - p.lat) * ky).toFixed(1);
-    return `<circle class="pin" cx="${x}" cy="${y}" r="6"/><text class="pin-label" x="${x}" y="${y}" dominant-baseline="middle">${esc(p.name)}</text>`;
+    const own = p.pill === "pink" ? " pill-pink" : "";
+    return `<circle class="pin${own}" cx="${x}" cy="${y}" r="6"/><text class="pin-label${own}" x="${x}" y="${y}" dominant-baseline="middle">${esc(p.name)}</text>`;
   }).join("");
   $("area-map").innerHTML = `<svg viewBox="0 0 ${m.width} ${m.height}" role="group" aria-label="Berlin's and Potsdam's neighbourhoods">` +
     m.ortsteile.map((o) => `<path class="ot" d="${o.d}" data-name="${esc(o.name)}" tabindex="0" role="button" ` +
