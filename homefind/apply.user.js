@@ -148,7 +148,7 @@
   // What the sites say once a message is sent (in German, then in English).
   const sentTexts = () => textOf(document.body).match(new RegExp(
     "(nachricht|anfrage|kontaktfrage|bewerbung)[^.]{0,60}(gesendet|versendet|verschickt|übermittelt|eingegangen)|erfolgreich (gesendet|versendet|verschickt|übermittelt)|" +
-    "vielen dank für (ihre|deine) (anfrage|bewerbung|nachricht|interesse)|" +
+    "vielen dank für (ihre|deine) (anfrage|bewerbung|nachricht|interesse)|vielen dank für das übermitteln|thank you for (submitting|sending) your|" +
     "\\b(message|request|enquiry|inquiry)\\b[^.]{0,60}\\b(sent|delivered|submitted)\\b|\\b(successfully (sent|delivered|submitted)|(sent|delivered|submitted) successfully)\\b",
     "gi")) || [];
   // Words that mean the same on these forms, labels and options alike: ImmoScout24's German ones (as
@@ -157,6 +157,7 @@
     ["Anrede", "Salutation"], ["Herr", "Mr."], ["Frau", "Ms."], ["Divers", "Neutral", "Diverse"],
     ["Vorname", "First name"], ["Nachname", "Last name"], ["E-Mail", "E-Mail-Adresse", "Email"],
     ["Telefonnummer", "Telefon", "Phone number", "Cell phone number", "Mobile phone number"],
+    ["Mobilfunknummer", "Mobile phone number", "Mobile number", "Cell phone number"],
     ["Straße", "Street"], ["Hausnummer", "Nr.", "House number"], ["Postleitzahl", "PLZ", "Postal code"], ["Ort", "City"],
     ["Einzugstermin", "Gewünschtes Einzugsdatum", "Move-in date", "Desired move-in date"],
     ["ab sofort", "So bald wie möglich", "From now on"], ["flexibel", "Ich bin flexibel", "Flexible"],
@@ -177,6 +178,12 @@
     ["Mietrückstände in den letzten 5 Jahren", "Rent arrears in the last 5 years"],
     ["Insolvenzverfahren in den letzten 5 Jahren", "Insolvency proceedings in the last 5 years"],
     ["Raucher:in", "Smoker", "Does anyone in the household smoke?"],
+    // Gewobag's on Wohnungshelden, as a translating extension has them
+    ["Stellen Sie diese Wohnungsanfrage für sich selbst", "Are you submitting this housing request for yourself",
+     "Are you making this housing request for yourself"],
+    ["für mich selbst", "For myself"],
+    ["Hiermit bestätigen Sie, dass die von Ihnen gemachten Angaben den Tatsachen entsprechen",
+     "You hereby confirm that the information you have provided is true", "You hereby confirm that the information you have provided is correct"],
     ["Geburtsdatum", "Date of birth"], ["Beruf", "Occupation"], ["Arbeitgeber", "Employer name"], ["Ja", "Yes"], ["Nein", "No"],
     ["Anbieter:in darf dein Profil sehen", "Agent may view your profile", "Mein Profil mitsenden"],
     ["Anbieter:in folgen für Inserate & Profi-Tipps", "Follow agent for listings & pro tips"],
@@ -309,9 +316,15 @@
     .find((h) => /^https:/.test(h) && new URL(h).pathname !== location.pathname &&
                  (ELSEWHERE.test(h) || (SITE.form?.test(h) && new URL(h).origin === location.origin)));
   // On a form page of its own (SITE.form, Wohnungshelden's, Immomio's), a form with no message box: HOWOGE's
-  // asks for your name and e-mail only.
-  const bareForm = () => (SITE.form?.test(location.href) || ELSEWHERE.test(location.href)) &&
-    [...document.querySelectorAll("form")].find((f) => f.querySelector("input[type=email], input[required]"));
+  // asks for your name and e-mail only, Gewobag's follow-up form on Wohnungshelden for how many move in, for
+  // whom and a mobile number (with no e-mail field, and nothing marked required but by a star in its label).
+  const typedIn = (form) => [...form.querySelectorAll("input, select, textarea")].filter((el) => shown(el) && !el.disabled &&
+    !el.closest("[aria-hidden=true]") && !(el.matches("input") && /^(hidden|submit|button|file|image|reset|checkbox|radio)$/.test(el.type)));
+  const bareForm = () => {
+    if (!SITE.form?.test(location.href) && !ELSEWHERE.test(location.href)) return null;
+    const forms = [...document.querySelectorAll("form")];
+    return forms.find((f) => f.querySelector("input[type=email], input[required]")) || forms.find((f) => typedIn(f).length);
+  };
   // A form that comes after steps of its own (HOWOGE's: notes to tick, each in a panel with Weiter, outside the
   // <form>): the box that holds them all.
   const withSteps = (form) => {
@@ -873,8 +886,11 @@
     }, 500);
   }
   // The form is still there: its message box, or (without one) its fields.
-  const formUp = () => !!messageBox() ||
-    [...(bareForm() || document.createElement("form")).querySelectorAll("input[type=email], input[required]")].some(shown);
+  const formUp = () => {
+    if (messageBox()) return true;
+    const form = bareForm();
+    return !!form && ([...form.querySelectorAll("input[type=email], input[required]")].some(shown) || typedIn(form).length > 0);
+  };
   const isSend = (b) => SUBMIT.test(textOf(b) || b.value || "") &&
     (!!b.closest("form, [role=dialog], dialog")?.querySelector("textarea") || (!!bareForm() && b.closest("form") === bareForm()));
   document.addEventListener("click", (e) => {
