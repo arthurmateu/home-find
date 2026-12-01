@@ -416,8 +416,8 @@ main { padding-top: 18px; padding-bottom: 80px; }
     <h2 class="set-title">Settings</h2>
     <section class="set-block" aria-labelledby="set-area-h">
       <h3 id="set-area-h">Where to look</h3>
-      <p class="set-sub">Paint Berlin's neighbourhoods red or orange: 2+ rooms in the red are Matches and 1 room there is Good;
-        2+ rooms in the orange are Good, and 1 room there isn't shown. Everywhere else is left out. Flats go by postcode,
+      <p class="set-sub">Paint Berlin's neighbourhoods red or orange: 2+ rooms in the red are Matches and 1.5 rooms there are Good;
+        2+ rooms in the orange are Good, and 1.5 rooms there aren't shown (1 room never is). Everywhere else is left out. Flats go by postcode,
         so a postcode at least half in the red counts as red, else one at least half in the red and orange together as orange.</p>
       <div class="area-tools">
         <div class="seg" role="radiogroup" aria-label="Paint with" id="area-brush">
@@ -546,7 +546,7 @@ const SOURCES = { immoscout: "ImmoScout24", wggesucht: "WG-Gesucht", kleinanzeig
 const GONE = { deactivated: "Deactivated", deleted: "Deleted" };
 const EMPTY = {
   matches: "No matches right now: 2+ rooms in the red area. New ones show up here and on your phone.",
-  good: "Nothing good right now: 1 room in the red area, or 2+ rooms in the orange one. New ones show up here and on your phone.",
+  good: "Nothing good right now: 1.5 rooms in the red area, or 2+ rooms in the orange one. New ones show up here and on your phone.",
   applied: "Nothing here yet. Flats you apply to with ✉ Apply, or mark applied after applying elsewhere, show up here, and stay.",
   hidden: "Nothing hidden.",
 };

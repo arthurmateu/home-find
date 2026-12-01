@@ -14,8 +14,8 @@ max_warm_rent = 982          # € per month incl. Nebenkosten + Heizung: anythi
 # like Kantstr. / Kudamm are fine. The searches go up to the highest budget named here.
 street_max_warm_rent = {}    # e.g. { "Kurfürstendamm" = 1200 }
 min_size_sqm = 25            # drops micro-apartments / co-living rooms
-min_rooms = 1                # fewer are dropped
-wanted_rooms = 2             # fewer (1, 1.5): a tier down (Good, not Match), with a heads-up note
+min_rooms = 1.5              # fewer are dropped: no 1-room flats (since Dec 2026)
+wanted_rooms = 2             # fewer (1.5): a tier down (Good, not Match), with a heads-up note
 have_wbs = false             # true = keep listings that need a Wohnberechtigungsschein
 coop_member = false          # true = keep co-op offers marked "members only"
 reject_furnished = true      # furnished in Berlin ≈ temporary + overpriced

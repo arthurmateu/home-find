@@ -92,7 +92,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   A flat that passes the rules goes on one of the first two, by where it is
   and how many rooms it has (`tier` in `homefind/rules.py`): **Matches** have 2+
   rooms (`wanted_rooms`) in the red area; **Good** have fewer
-  there (1 or 1.5, or the ad doesn't say), or 2+ in the orange area round it
+  there (1.5, or the ad doesn't say), or 2+ in the orange area round it
   ("in the orange area" under Cons). Fewer rooms in the
   orange (or the ad doesn't say) is too little that far out: those aren't
   shown, pushed or applied to at all. A flat in the orange 20 minutes or less from a
@@ -264,7 +264,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   (about 550 € + 9.2 € a m², warm: fitted to the offers stored in Nov 2026), none
   up to 10 % below and all from 40 % below, unless the ad shows scam signs ·
   size 20 (25 m² none, 70 m² and up all) + rooms 10 (2 or more; 1.5
-  rooms 4, 1 room none) · freshness 10 (the first hours after posting count most) ·
+  rooms 4) · freshness 10 (the first hours after posting count most) ·
   photos / verified or municipal landlord / description 10 · balcony 5,
   kitchen, lift, garden up to 10 · not on the ground floor 3 (the
   floor the portal states, else the one the ad's text names; the points
@@ -354,11 +354,11 @@ start (saved halfway through an edit, say) tries again every half minute.
   known it's **too residential?**, from how many there are per km² across the
   postcode (fewer than 18, the same as 5 within 300 m), which is a good guess
   but doesn't know your street. Pushes say so too, when it's known by then.
-- **Rooms:** fewer than `min_rooms` (1) are dropped (the searches don't
-  filter on rooms). Flats with fewer than `wanted_rooms` (2), so 1
-  or 1.5 rooms, go a tier down (Good in the red area; in the orange they
-  aren't shown), with "only 1 room" under Cons on the card ("heads-up: only 1 room"
-  in the push); the score gives them no points for rooms (2+ get 10).
+- **Rooms:** fewer than `min_rooms` (1.5) are dropped, so no 1-room flats
+  (the searches don't filter on rooms). Flats with fewer than `wanted_rooms` (2),
+  so 1.5 rooms, go a tier down (Good in the red area; in the orange they
+  aren't shown), with "only 1.5 rooms" under Cons on the card ("heads-up: only 1.5 rooms"
+  in the push); the score gives them 4 points for rooms (2+ get 10).
 
 ## Applying
 
