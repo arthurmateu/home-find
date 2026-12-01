@@ -14,6 +14,10 @@ Geoportal Berlin's LOR Ortsteile, simplified to about 50 m, in a flat projection
 in which Ortsteil (as of Nov 2026; under 1 % left out). Made with shapely, outside homefind.
 Since Dec 2026 it has Potsdam next door too: its Stadtteile (district "Potsdam", which is also
 its outline among the boroughs, see city_at) and its postcodes, from OpenStreetMap.
+Since 1 Dec 2026 the paths are simplified together, to about 25 m, so neighbours share their
+borders exactly (no slivers between them when the map is zoomed in): from the Geoportal's ALKIS
+Ortsteile (its Schlachtensee folded back into Zehlendorf) and opendata.potsdam.de's Stadtteile,
+Potsdam giving way where the two overlap; the labels and postcode shares are as they were.
 """
 
 from __future__ import annotations
