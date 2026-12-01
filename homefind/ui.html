@@ -846,10 +846,15 @@ function picksOf(key, image) {
   if (!p || p.image !== image) puzzlePicks.set(key, p = { image, tiles: new Set() });
   return p.tiles;
 }
+// The note with what to pick in bold ("Tap the pictures of <b>chairs</b>"), to see it at a glance.
+function puzzleNote(note, word) {
+  const html = esc(note), at = word ? html.lastIndexOf(esc(word)) : -1;  // it comes last: "… of chairs, then Confirm."
+  return at < 0 ? html : html.slice(0, at) + `<b>${esc(word)}</b>` + html.slice(at + esc(word).length);
+}
 function puzzleBox(l, a) {
   const c = a.captcha, picked = picksOf(l.key, c.image);
   const pct = (v) => `${(v * 100).toFixed(2)}%`;
-  return `<div class="captcha"><p class="applying wait">${esc(a.note)}</p>` +
+  return `<div class="captcha"><p class="applying wait">${puzzleNote(a.note, c.grid.prompt)}</p>` +
     `<form data-captcha data-grid><div class="tiles"><img src="${esc(c.image)}" alt="${esc(c.grid.prompt || "The puzzle's pictures")}">` +
     c.grid.cells.map(([x, y, w, h], i) => `<button type="button" class="tile${picked.has(i + 1) ? " on" : ""}" data-tile="${i + 1}" ` +
       `aria-pressed="${picked.has(i + 1)}" aria-label="Picture ${i + 1}" style="left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}"></button>`).join("") +
