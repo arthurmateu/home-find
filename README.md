@@ -2,7 +2,7 @@
 
 Polls Berlin rental portals every few minutes for flats with **2+ rooms** in
 **west-central Berlin** (Charlottenburg, Wilmersdorf, Moabit, Tiergarten,
-Wedding, and around them Mitte, Schöneberg, Kreuzberg, Tegel, ...) **under 982 € warm**, drops the junk
+Wedding, and around them Mitte, Schöneberg, Kreuzberg, Tegel, ...; Potsdam next door can be picked too) **under 982 € warm**, drops the junk
 (swaps, sublets, WG rooms, furnished short-term lets, WBS-only, scams) and
 pushes the rest to your phone, can fill in (or send) the contact form for
 you (on every site but Charlotte's), and reads the landlords' replies from your mailbox. Python 3.11+, standard library only (applying uses Tampermonkey in Firefox).
@@ -13,8 +13,8 @@ you (on every site but Charlotte's), and reads the landlords' replies from your 
 |---|---|---|---|
 | `inberlinwohnen` | 60 min | All 6 municipal landlords (degewo, GESOBAU, Gewobag, HOWOGE, STADT UND LAND, WBM). Below-market rents, no scams. Many need a WBS. | Livewire JSON in the page; for candidates, the landlord's own ad for every photo and the text (inberlinwohnen has one photo and no text; HOWOGE and GESOBAU ads keep just that) |
 | `berlinovo` | 60 min | berlinovo's own site: the state-owned landlord's ~140 flats, mostly in Marzahn-Hellersdorf, Neukölln and Spandau. Two in three are on inberlinwohnen too (one card for both), a few on ImmoScout24, the rest only here. Every check goes through all ~14 pages (sorted by when they're free, so a new flat can be on any) | HTML; the ad's page for the size, every photo and the text |
-| `immoscout` | 15 min | ImmoScout24, the largest portal and where most matches come from; all of Berlin | The mobile app's API (the website blocks bots) |
-| `kleinanzeigen` | 60 min | Private landlords and Nachmieter ads; also the most scams; all of Berlin | HTML + detail page per candidate |
+| `immoscout` | 15 min | ImmoScout24, the largest portal and where most matches come from; all of Berlin, and Potsdam | The mobile app's API (the website blocks bots) |
+| `kleinanzeigen` | 60 min | Private landlords and Nachmieter ads; also the most scams; all of Berlin, and Potsdam | HTML + detail page per candidate |
 | `wggesucht` | 60 min | Whole flats only, open-ended leases only; all of Berlin | HTML + detail page per candidate |
 | `immowelt` | 60 min | Partial: Charlottenburg, Westend, Halensee and Wilmersdorf up to 900 € cold, 30 listings per neighbourhood page, no paging (its search API is bot-protected, and other filters have no page). Its ad pages are bot-protected too, so ads taken offline are only noticed when a lookup gets through | LZ-compressed JSON in the page |
 | `charlotte1907` | 60 min | Charlottenburger Baugenossenschaft, the big co-op in Charlottenburg. Weekly offers, mostly members-only. | HTML |
@@ -153,9 +153,10 @@ start (saved halfway through an edit, say) tries again every half minute.
   same flat. `FIRST_CHOICE` in `homefind/web.py` says which site's ad is
   opened first: berlinovo's own, then ImmoScout24's.
 - **⚙ Settings** (`/#settings`), in place of the cards: **Where to look**, a
-  map of Berlin's 96 neighbourhoods (Ortsteile) to paint red or orange (click
+  map of Berlin's 96 neighbourhoods (Ortsteile), and Potsdam's 32 (Stadtteile, from
+  opendata.potsdam.de, dl-zero-de/2.0) on its left, to paint red or orange (click
   one, or drag across several with a mouse; it starts zoomed in on what's
-  painted, **All of Berlin** shows the rest). Pointing at one says which
+  painted, **All of the map** shows the rest). Pointing at one says which
   postcodes it has and what they come out as; **Save** keeps it in
   `data/settings.json` (over `[area]` in `config.toml`), puts it to work
   straight away, and re-checks every stored flat against it, as `--recheck`
@@ -294,7 +295,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   when the ad shows the house number, else the address as looked up for the
   mini-map (so for other sites, it shows up a few minutes after the push).
   Minutes on foot are the straight line × 1.3 at 4.8 km/h. Stations,
-  stops, supermarkets, parks, motorways and places to eat or drink come from OpenStreetMap (Overpass API), for all of Berlin, into
+  stops, supermarkets, parks, motorways and places to eat or drink come from OpenStreetMap (Overpass API), for all of Berlin and Potsdam, into
   `data/nearby.json`: fetched by the mini-map's background thread (or
   `--geocode`) and again once a month.
 - **Notes** on a card, in three rows (hover a chip for the full text):

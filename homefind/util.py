@@ -41,8 +41,19 @@ def text(fragment: str) -> str:
 
 
 def berlin_zip(s: str | None) -> str | None:
+    """The postcode in `s`: Berlin's, or Potsdam's (144xx) next door."""
     m = re.search(r"\b(1[0-4]\d{3})\b", s or "")
     return m.group(1) if m else None
+
+
+POTSDAM_ZIPS = {"14467", "14469", "14471", "14473", "14476", "14478", "14480", "14482"}
+
+
+def city_of(zip_code: str | None, label: str | None = None) -> str:
+    """"Potsdam" for a flat there (by its postcode, else a label naming Potsdam), else "Berlin"."""
+    if zip_code:
+        return "Potsdam" if zip_code in POTSDAM_ZIPS else "Berlin"
+    return "Potsdam" if re.search(r"\bPotsdam\b", label or "") else "Berlin"
 
 
 # Address fields with no street in them: "Die vollständige Adresse der Immobilie erhältst du vom

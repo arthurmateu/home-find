@@ -278,7 +278,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .toggle:disabled { opacity: .5; cursor: default; }
 .toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .set-sub { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
-/* Where to look: Berlin's neighbourhoods, painted red or orange (see area.py). */
+/* Where to look: Berlin's neighbourhoods and Potsdam's, painted red or orange (see area.py). */
 .area-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 10px 0 8px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { appearance: none; border: 0; background: var(--card); color: var(--ink); font: inherit; font-size: 13px; padding: 4px 12px;
@@ -416,7 +416,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
     <h2 class="set-title">Settings</h2>
     <section class="set-block" aria-labelledby="set-area-h">
       <h3 id="set-area-h">Where to look</h3>
-      <p class="set-sub">Paint Berlin's neighbourhoods red or orange: 2+ rooms in the red are Matches and 1.5 rooms there are Good;
+      <p class="set-sub">Paint Berlin's neighbourhoods (and Potsdam's, on the left) red or orange: 2+ rooms in the red are Matches and 1.5 rooms there are Good;
         2+ rooms in the orange are Good, and 1.5 rooms there aren't shown (1 room never is). Everywhere else is left out. Flats go by postcode,
         so a postcode at least half in the red counts as red, else one at least half in the red and orange together as orange.</p>
       <div class="area-tools">
@@ -427,7 +427,7 @@ main { padding-top: 18px; padding-bottom: 80px; }
         </div>
         <span class="area-sum" id="area-sum">Loading the map…</span>
         <span class="area-btns">
-          <button class="btn small" id="area-zoom" aria-pressed="true">All of Berlin</button>
+          <button class="btn small" id="area-zoom" aria-pressed="true">All of the map</button>
           <button class="btn small" id="area-undo" disabled>Undo changes</button>
           <button class="btn small on" id="area-save" disabled>Save</button>
         </span>
@@ -1590,7 +1590,7 @@ function drawArea() {
     const x = ((p.lon - lon0) * kx).toFixed(1), y = ((lat0 - p.lat) * ky).toFixed(1);
     return `<circle class="pin" cx="${x}" cy="${y}" r="6"/><text class="pin-label" x="${x}" y="${y}" dominant-baseline="middle">${esc(p.name)}</text>`;
   }).join("");
-  $("area-map").innerHTML = `<svg viewBox="0 0 ${m.width} ${m.height}" role="group" aria-label="Berlin's neighbourhoods">` +
+  $("area-map").innerHTML = `<svg viewBox="0 0 ${m.width} ${m.height}" role="group" aria-label="Berlin's and Potsdam's neighbourhoods">` +
     m.ortsteile.map((o) => `<path class="ot" d="${o.d}" data-name="${esc(o.name)}" tabindex="0" role="button" ` +
                            `aria-label="${esc(o.name)} (${esc(o.district)})"></path>`).join("") +
     m.districts.map((d) => `<path class="bz" d="${d.d}"></path>`).join("") +
@@ -1599,7 +1599,7 @@ function drawArea() {
   paintArea();
   frame();
 }
-// Zoomed in on what's painted, with room round it for the neighbours (and the pins); else all of Berlin.
+// Zoomed in on what's painted, with room round it for the neighbours (and the pins); else all of Berlin and Potsdam.
 function frame() {
   const svg = $("area-map").querySelector("svg"), m = AREA.map;
   AREA.framed = !!svg.getBoundingClientRect().width;  // not while Settings is out of sight: render does it once it's back
@@ -1614,7 +1614,7 @@ function frame() {
     box = [x0, y0, x1 - x0, y1 - y0].map((v) => +v.toFixed(1));
   }
   svg.setAttribute("viewBox", box.join(" "));
-  $("area-zoom").textContent = AREA.zoom ? "All of Berlin" : "Zoom to the area";
+  $("area-zoom").textContent = AREA.zoom ? "All of the map" : "Zoom to the area";
   $("area-zoom").setAttribute("aria-pressed", String(!AREA.zoom));
   AREA.fitted = "";
   fitLabels();

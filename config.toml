@@ -37,7 +37,8 @@ scam_threshold = 3           # scam points at which a listing is dropped (see ho
 new_account_days = 7         # a private seller's account younger than this is a scam: dropped (Kleinanzeigen)
 
 [area]
-# Where to look, by neighbourhood (Ortsteil): pick them on the map in the web page's ⚙ Settings. That
+# Where to look, by neighbourhood (Berlin's Ortsteile, and Potsdam's Stadtteile next door since Dec 2026):
+# pick them on the map in the web page's ⚙ Settings. That
 # keeps them in data/settings.json, which goes over what's here (the picks of 11 Nov 2026), and re-checks
 # every flat against them by itself. In the red, flats with wanted_rooms (2) or more are Matches and ones
 # with fewer are Good; in the orange, they're Good, and ones with fewer aren't shown, or a tier up near a
@@ -148,10 +149,10 @@ every_minutes = 60
 [sources.immoscout]          # ImmoScout24 via its app API
 every_minutes = 15           # most matches come from here; one request per check when nothing's new
 check_per_run = 2            # offline lookups per check (4 checks an hour, so up to 8 an hour)
-geocodes = ["1276003001"]   # all of Berlin; [area] sorts them
+geocodes = ["1276003001", "1276004013"]  # all of Berlin, and Potsdam; [area] sorts them
 [sources.kleinanzeigen]
 every_minutes = 60
-locations = [{ slug = "berlin", id = 3331 }]  # all of Berlin; [area] sorts them
+locations = [{ slug = "berlin", id = 3331 }, { slug = "potsdam", id = 7958 }]  # all of Berlin, and Potsdam; [area] sorts them
 max_pages = 4                # 27 ads a page; stops at the first page with nothing new
 [sources.wggesucht]
 every_minutes = 60

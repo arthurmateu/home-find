@@ -12,6 +12,8 @@ berlin.json holds Berlin's 96 Ortsteile and 12 boroughs as SVG paths for that ma
 Geoportal Berlin's LOR Ortsteile, simplified to about 50 m, in a flat projection: `project` is
 [lon, lat of the top left corner, x and y per degree]), and how much of each postcode's area lies
 in which Ortsteil (as of Nov 2026; under 1 % left out). Made with shapely, outside homefind.
+Since Dec 2026 it has Potsdam next door too: its Stadtteile (district "Potsdam", which is also
+its outline among the boroughs, see city_at) and its postcodes, from OpenStreetMap.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from __future__ import annotations
 import functools
 import json
 import os
+import re
 from pathlib import Path
 
 MAP = Path(__file__).with_name("berlin.json")
@@ -33,6 +36,29 @@ def berlin() -> dict:
 
 def ortsteile() -> set[str]:
     return {o["name"] for o in berlin()["ortsteile"]}
+
+
+@functools.cache
+def _outline(name: str) -> list[list[tuple[float, float]]]:
+    """A district's outline on the map (its `d`), as rings of points."""
+    d = next((d["d"] for d in berlin()["districts"] if d["name"] == name), "")
+    return [[tuple(map(float, p.split(","))) for p in re.findall(r"-?[\d.]+,-?[\d.]+", ring)]
+            for ring in re.split(r"M", d) if ring.strip()]
+
+
+def _inside(x: float, y: float, ring: list[tuple[float, float]]) -> bool:
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def city_at(lat: float, lon: float) -> str:
+    """"Potsdam" for a place in Potsdam (inside its outline on the map), else "Berlin"."""
+    lon0, lat0, kx, ky = berlin()["project"]
+    x, y = (lon - lon0) * kx, (lat0 - lat) * ky
+    return "Potsdam" if sum(_inside(x, y, ring) for ring in _outline("Potsdam")) % 2 else "Berlin"
 
 
 def postcodes(red, orange) -> tuple[list[str], list[str]]:
@@ -89,7 +115,7 @@ def problem(red, orange) -> str | None:
         return "red and orange must be lists of neighbourhoods"
     unknown = sorted(set(red + orange) - ortsteile())
     if unknown:
-        return "not a Berlin neighbourhood: " + ", ".join(unknown)
+        return "not a neighbourhood on the map: " + ", ".join(unknown)
     both = sorted(set(red) & set(orange))
     if both:
         return "both red and orange: " + ", ".join(both)

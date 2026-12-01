@@ -26,7 +26,7 @@ from urllib.parse import urlencode
 
 from . import nearby
 from .net import OSM_UA
-from .util import street_of
+from .util import city_of, street_of
 
 CHECK24 = "https://internet.check24.de/api"
 ATLAS = "https://breitbandatlas-wms.gigabit-grundbuch.online/WMS/Breitbandatlas"
@@ -116,11 +116,11 @@ def offers(http, at: tuple[str, str, str]) -> dict | None:
     """What Check24 has at the address: {"fibre": the best fibre tariff or None, "best": the best on
     any line or None}. None when it doesn't know the address. Raises what the fetch raises."""
     zip_code, street, number = at
-    found = http.json(f"{CHECK24}/street-suggestions?{urlencode({'zip': zip_code, 'cityLong': 'Berlin', 'query': street})}")
+    found = http.json(f"{CHECK24}/street-suggestions?{urlencode({'zip': zip_code, 'cityLong': city_of(zip_code), 'query': street})}")
     street = next((s.get("street") for s in found or [] if s.get("zip") == zip_code), None)  # its spelling: "...str."
     if not street:
         return None
-    where = {"zip": zip_code, "city": "Berlin", "street": street, "streetNumber": number}
+    where = {"zip": zip_code, "city": city_of(zip_code), "street": street, "streetNumber": number}
     for _ in range(CHECK_TRIES):
         status = http.json(f"{CHECK24}/availability-check?{urlencode(where)}").get("status")
         if status == "completed":

@@ -1,8 +1,9 @@
 """What's near a flat, for the score: U-Bahn and S-Bahn stations (and their
 entrances), bus and tram stops, supermarkets, parks, woods and water, and the
 motorways (out of their tunnels); and places to eat or drink, for the card's note.
-From OpenStreetMap, through the Overpass API: each layer is fetched for all of Berlin into data/nearby.json, and again once
-it's REFRESH_DAYS old, by the web UI's map thread (geo.start) or --geocode.
+From OpenStreetMap, through the Overpass API: each layer is fetched for all of Berlin and Potsdam (WHERE) into
+data/nearby.json, and again once it's REFRESH_DAYS old or was fetched for less, by the web UI's map thread (geo.start)
+or --geocode.
 Until a layer is there, the score just leaves it out.
 
 Minutes on foot come from the straight line: streets make a walk about DETOUR
@@ -25,9 +26,12 @@ from .util import stamp
 
 API = "https://overpass-api.de/api/interpreter"
 REFRESH_DAYS = 30
+# Where each layer is fetched for: Berlin, and Potsdam next door. A layer fetched for anywhere else is fetched again.
+WHERE = "Berlin+Potsdam"
+AREA = '(area["name"="Berlin"]["admin_level"="4"]; area["name"="Potsdam"]["admin_level"="6"];)->.b;'
 DETOUR, WALK_M_PER_MIN = 1.3, 80  # 4.8 km/h
 M_PER_DEG = 111_320               # metres per degree of latitude
-LON_SCALE = math.cos(math.radians(52.5))  # ... and of longitude, in Berlin
+LON_SCALE = math.cos(math.radians(52.5))  # ... and of longitude, in Berlin (and Potsdam)
 CELL = 300                        # grid cells, in metres
 EDGE_STEP = 50                    # a park's edge, as points this far apart
 NEAR_FIRST = 600                  # nearest(): how far it looks first
@@ -199,13 +203,14 @@ def refresh(cfg: dict, http: Fetcher | None = None) -> list[str]:
     data = _read(p)
     layers = data.setdefault("layers", {})
     stale = (datetime.now() - timedelta(days=REFRESH_DAYS)).isoformat()
-    due = [name for name in LAYERS if (layers.get(name) or {}).get("fetched", "") < stale]
+    due = [name for name in LAYERS if (layers.get(name) or {}).get("fetched", "") < stale
+           or (layers.get(name) or {}).get("where", "Berlin") != WHERE]
     http = http or Fetcher(delay=5, timeout=200)
     for name in due:
         body, parse = LAYERS[name]
-        query = f'[out:json][timeout:180];\narea["name"="Berlin"]["admin_level"="4"]->.b;\n{body}'
+        query = f'[out:json][timeout:180];\n{AREA}\n{body}'
         found = http.json(f"{API}?{urlencode({'data': query})}", ua=OSM_UA)
-        layers[name] = {"fetched": stamp(), "points": parse(found["elements"])}
+        layers[name] = {"fetched": stamp(), "where": WHERE, "points": parse(found["elements"])}
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
         os.replace(tmp, p)

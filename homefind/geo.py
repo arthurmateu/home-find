@@ -21,11 +21,11 @@ from urllib.parse import urlencode
 from . import broadband, nearby, rating, transit
 from .net import OSM_UA, Blocked, Fetcher
 from .store import Store
-from .util import street_of
+from .util import city_of, street_of
 
 log = logging.getLogger("homefind")
 API = "https://nominatim.openstreetmap.org/search"
-BERLIN = (52.33, 52.68, 13.08, 13.77)  # south, north, west, east: answers outside are wrong matches
+BOUNDS = (52.33, 52.68, 12.88, 13.77)  # Berlin and Potsdam: south, north, west, east; answers outside are wrong matches
 EVERY_SECONDS = 120
 
 
@@ -34,16 +34,17 @@ def lookups(listing) -> list[dict]:
     house number) within its postcode or neighbourhood, so it can't land on a
     namesake across town; then the postcode, or else the neighbourhood."""
     street, zip_code, district = street_of(listing.address), listing.zip_code, listing.district
+    city = city_of(zip_code, f"{listing.address or ''} {district or ''}")  # Berlin, or Potsdam
     tries = []
     if street:
         if zip_code:
-            tries.append({"street": street, "postalcode": zip_code, "city": "Berlin"})
+            tries.append({"street": street, "postalcode": zip_code, "city": city})
         else:
-            tries.append({"q": f"{street}, {district}, Berlin"} if district else {"street": street, "city": "Berlin"})
+            tries.append({"q": f"{street}, {district}, {city}"} if district else {"street": street, "city": city})
     if zip_code:
         tries.append({"postalcode": zip_code})  # with city=Berlin, Nominatim answers with all of Berlin
     elif district:
-        tries.append({"q": f"{district}, Berlin"})
+        tries.append({"q": f"{district}, {city}"})
     return tries
 
 
@@ -67,7 +68,7 @@ def locality(listing, place: dict | None) -> str | None:
 
 def _parse(item: dict) -> dict | None:
     lat, lon = float(item["lat"]), float(item["lon"])
-    if not (BERLIN[0] <= lat <= BERLIN[1] and BERLIN[2] <= lon <= BERLIN[3]):
+    if not (BOUNDS[0] <= lat <= BOUNDS[1] and BOUNDS[2] <= lon <= BOUNDS[3]):
         return None
     a = item.get("address") or {}
     radius = None
