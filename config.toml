@@ -81,8 +81,9 @@ streets = [
 # [bonus] daily = [{ name = "work", lat = 52.5219, lon = 13.4132 }]
 # (right-click the place in Google Maps; the first line is lat, lon). Each can also have points = 12, the
 # most it's worth (9 if not set), so one counts for more than another; pill = "blue" or "light-blue",
-# its chip's colour on the cards; score = false: on the cards only, no points; and boost = true:
-# a flat in the orange 20 minutes or less from it goes a tier up, like one in the red.
+# its chip's colour on the cards; score = false: on the cards only, no points; boost = true:
+# a flat in the orange 20 minutes or less from it goes a tier up, like one in the red; and city = "Potsdam":
+# it counts only for flats in Potsdam (an office there says nothing about a flat in Berlin).
 
 [run]
 request_delay_seconds = 2.0  # minimum gap between two requests to the same site

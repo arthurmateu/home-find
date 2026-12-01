@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from . import asks, geo, transit
 from .apply import AUTO_TIERS, FORMS, SOURCES, load_profile
 from .net import Blocked, Fetcher
-from .rating import boost, holds, rate, spot
+from .rating import boost, dailies, holds, rate, spot
 from .notify import Notifier, print_match, print_reject
 from .rules import ORANGE_NOTE, evaluate, placement, tier
 from .sources import enabled_sources
@@ -397,7 +397,7 @@ def _trips(cfg: dict, store: Store, listing, place: dict | None) -> dict:
     Full auto go by its tier, and the map thread would only ask in a few minutes. From where the score
     measures (the house, else the street or postcode's middle); if that isn't known yet, no tier up."""
     frm = spot(listing, place) or (place and (place["lat"], place["lon"]))
-    if frm and placement(listing, cfg)[0] == "edge" and any(d.get("boost") for d in (cfg.get("bonus") or {}).get("daily", [])):
+    if frm and placement(listing, cfg)[0] == "edge" and any(d.get("boost") for d in dailies(cfg, frm)):
         try:
             transit.fill(cfg, store, [frm], _planner)
         except Exception as e:  # noqa: BLE001 - the flat still gets its tier, without the boost

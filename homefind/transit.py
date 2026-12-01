@@ -83,8 +83,11 @@ def fill(cfg: dict, store, homes: list[tuple[float, float]], http: Fetcher, limi
     trips = store.trips() if daily else {}
     leave = departure(datetime.now(BERLIN).date())
     asked = 0
+    from .rating import goes  # rating needs this module first
     for home in homes:
         for place in daily:
+            if not goes(place, home):  # an office in Potsdam, for a flat in Berlin
+                continue
             there = (place["lat"], place["lon"])
             k = key(home, there)
             if k in trips:

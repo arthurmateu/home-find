@@ -16,7 +16,7 @@ Points:  value (warm €/m²) 35 · fits the budget 15 (negative when over; stre
          U/S-Bahn within 5 min on foot 4 · bus/tram stop within 2 min 2 ·
          supermarket within 5 min 10 · park or water within 5 min 3 (nearby.py) ·
          minus a motorway within 100 m 20, 200 m 10, 300 m 5 · on a street you avoid 20, maybe on it 10 (avoid.py) ·
-         near a place you go daily: its `points` (9 if not set) up to 15 min door to door, on foot or by
+         near a place you go daily (one with `city` only for flats in that city): its `points` (9 if not set) up to 15 min door to door, on foot or by
          public transport, whichever is quicker, down to none from 40 min ([bonus] daily, in config.local.toml;
          none for one with score = false; one with boost = true also takes a flat in the orange
          a tier up within 20 min, see boost),
@@ -35,7 +35,7 @@ import re
 from datetime import datetime
 from typing import NamedTuple
 
-from . import avoid, broadband, nearby, transit
+from . import area, avoid, broadband, nearby, transit
 from .models import Listing
 from .rules import ABLOESE, Verdict, on_street, street_budget
 from .util import parse_published, street_of
@@ -341,12 +341,23 @@ def boost(cfg: dict, listing: Listing, place: dict | None, trips: dict | None) -
     From the house, else the street or postcode's middle; a longer walk counts for nothing until
     public transport is looked up."""
     frm = spot(listing, place) or (place and (place["lat"], place["lon"]))
-    for daily in (cfg.get("bonus") or {}).get("daily", []) if frm else []:
+    for daily in dailies(cfg, frm):
         if daily.get("boost"):
             c = commute(frm, daily, trips)
             if c.minutes <= QUICK_MINUTES:
                 return daily["name"], c.minutes
     return None
+
+
+def goes(daily: dict, frm: tuple[float, float]) -> bool:
+    """Whether a [bonus] daily place counts for a flat at `frm`: one with `city` ("Potsdam") only for flats
+    there (area.city_at), so an office in Potsdam says nothing about a flat in Berlin; the rest for all."""
+    return not daily.get("city") or area.city_at(*frm) == daily["city"]
+
+
+def dailies(cfg: dict, frm: tuple[float, float] | None) -> list[dict]:
+    """The [bonus] daily places that count for a flat at `frm` (see goes); none if it's not placed."""
+    return [d for d in (cfg.get("bonus") or {}).get("daily", []) if goes(d, frm)] if frm else []
 
 
 def daily_points(daily: dict) -> int:
@@ -476,7 +487,7 @@ def rate(listing: Listing, verdict: Verdict, first_seen: str, cfg: dict, now: da
         parts.append(quiet_area)
     # door to door, from the street or the postcode's middle too, if that's all there is ("~")
     rough = None if at or not place else (place["lat"], place["lon"])
-    for daily in [d for d in bonus.get("daily", []) if daily_points(d)] if at or rough else []:
+    for daily in [d for d in dailies(cfg, at or rough) if daily_points(d)]:
         c = commute(at or rough, daily, trips)
         near, far = DAILY_MINUTES
         points = round(daily_points(daily) * _clamp((far - c.minutes) / (far - near)))
@@ -542,7 +553,7 @@ def info(cfg: dict, listing: Listing, place: dict | None, trips: dict | None = N
     at = spot(listing, place)
     rough = None if at or not place else (place["lat"], place["lon"])
     out = []
-    for daily in (cfg.get("bonus") or {}).get("daily", []) if at or rough else []:
+    for daily in dailies(cfg, at or rough):
         about, near = "about " * bool(rough), "~" * bool(rough)
         c = commute(at or rough, daily, trips)
         metres, walk, trip, km = c.metres, c.walk, c.trip, f"{near}{_far(c.metres)}"

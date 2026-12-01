@@ -278,7 +278,7 @@ start (saved halfway through an edit, say) tries again every half minute.
   within 2 minutes 2 · a supermarket within 5 minutes 10 · a park, woods, a
   lake, the Spree or the Landwehrkanal within 5 minutes 3 · near a place you
   go every day (`[bonus] daily`, in `config.local.toml`) its own `points` (9 if it doesn't set them, none with
-  `score = false`): all of them up to 15 minutes door to door, on foot or by public transport, whichever is
+  `score = false`; one with `city = "Potsdam"` counts, and shows on the card, only for flats in Potsdam): all of them up to 15 minutes door to door, on foot or by public transport, whichever is
   quicker (as on the card), sliding to none from 40 minutes, so one place can count for more than another;
   until BVG's planner has answered for a flat, its walk counts; minus a street you avoid 20 (maybe on it 10, see
   ⚙ Settings above), scam signs, Ablöse, an estimated warm rent,
