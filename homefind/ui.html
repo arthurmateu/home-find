@@ -14,6 +14,8 @@
   --pill-blue: #2563eb; --pill-blue-ink: #fff; --pill-light-blue: #d6e8fb; --pill-light-blue-ink: #174a7c;
   --pill-pink: #b5179e; --pill-pink-ink: #fff;
   --zone-red: rgb(236, 92, 88); --zone-orange: rgb(255, 168, 76); --zone-none: #e2e2dc;
+  --map-land: #f2efe9; --map-green: #c8e6bf; --map-water: #a9d3f2; --map-motorway: #f4c55e; --map-trunk: #f8dd96;
+  --map-outside: rgba(246, 246, 243, .6); --map-edge: rgba(29, 29, 27, .28);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -23,6 +25,8 @@
     --pill-blue: #2f6bc9; --pill-blue-ink: #fff; --pill-light-blue: #a9d0f5; --pill-light-blue-ink: #0d2840;
     --pill-pink: #c0399f; --pill-pink-ink: #fff;
     --zone-red: rgb(214, 78, 74); --zone-orange: rgb(230, 148, 60); --zone-none: #3a3a36;
+    --map-land: #2b2b28; --map-green: #2f4229; --map-water: #2a5577; --map-motorway: #8a6d2c; --map-trunk: #5f5233;
+    --map-outside: rgba(20, 20, 19, .55); --map-edge: rgba(236, 236, 232, .22);
   }
 }
 * { box-sizing: border-box; }
@@ -302,9 +306,20 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .map-zoom button { appearance: none; border: 0; background: var(--card); color: var(--ink); font: 600 18px/1 system-ui, sans-serif; width: 32px; height: 32px; cursor: pointer; }
 .map-zoom button + button { border-top: 1px solid var(--line); }
 .map-zoom button:hover { background: var(--chip); }
-.ot { fill: var(--zone-none); stroke: var(--card); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .1s; }
-.ot.red { fill: var(--zone-red); } .ot.orange { fill: var(--zone-orange); }
-.ot:hover, .ot:focus-visible { filter: brightness(.88); outline: none; }
+.area-map svg { background: var(--map-land); }
+.base-green { fill: var(--map-green); } .base-water { fill: var(--map-water); }
+.base-green, .base-water { fill-rule: evenodd; pointer-events: none; }
+.base-motorway, .base-trunk { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.base-motorway { stroke: var(--map-motorway); stroke-width: 2.5; } .base-trunk { stroke: var(--map-trunk); stroke-width: 1.5; }
+.outside { fill: var(--map-outside); fill-rule: evenodd; pointer-events: none; }
+/* The neighbourhoods let what's under them show: the picked ones tinted, the rest clear. */
+.ot { fill: var(--ink); fill-opacity: 0; stroke: var(--map-edge); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill-opacity .1s; }
+.ot.red { fill: var(--zone-red); fill-opacity: .55; } .ot.orange { fill: var(--zone-orange); fill-opacity: .55; }
+.ot:hover, .ot:focus-visible { fill-opacity: .1; outline: none; }
+.ot.red:hover, .ot.orange:hover, .ot.red:focus-visible, .ot.orange:focus-visible { fill-opacity: .7; }
+.area-map .credit { position: absolute; right: 0; bottom: 0; font-size: 10px; line-height: 1.5; padding: 0 5px;
+                    background: rgba(255, 255, 255, .75); color: #555; text-decoration: none; border-top-left-radius: 4px; }
+@media (prefers-color-scheme: dark) { .area-map .credit { background: rgba(0, 0, 0, .6); color: #bbb; } }
 .ot.at { stroke: var(--ink); stroke-width: 2.5; }
 .bz { fill: none; stroke: var(--muted); stroke-width: 1.6; vector-effect: non-scaling-stroke; pointer-events: none; }
 .ot-label { font-family: system-ui, sans-serif; font-weight: 600; font-size: var(--label, 11px); fill: var(--ink); text-anchor: middle; dominant-baseline: middle; pointer-events: none;
@@ -1584,7 +1599,7 @@ async function loadArea() {
     const r = await fetch("/api/area", { cache: "no-store" });
     if (!r.ok) throw new Error(r.status === 404 ? "this homefind is older than the map: it restarts into the update by itself" : "HTTP " + r.status);
     const a = await r.json();
-    Object.assign(AREA, { map: a.map, half: a.half, pins: a.pins });
+    Object.assign(AREA, { map: a.map, base: a.base || {}, half: a.half, pins: a.pins });
     AREA.saved = new Map([...a.red.map((n) => [n, "red"]), ...a.orange.map((n) => [n, "orange"])]);
     AREA.paint = new Map(AREA.saved);
     drawArea();
@@ -1600,14 +1615,19 @@ function drawArea() {
     const own = p.pill === "pink" ? " pill-pink" : "";
     return `<circle class="pin${own}" cx="${x}" cy="${y}" r="6"/><text class="pin-label${own}" x="${x}" y="${y}" dominant-baseline="middle">${esc(p.name)}</text>`;
   }).join("");
+  const base = AREA.base, far = 4 * Math.max(m.width, m.height);
   $("area-map").innerHTML = `<svg viewBox="0 0 ${m.width} ${m.height}" role="group" aria-label="Berlin's and Potsdam's neighbourhoods">` +
+    ["green", "water", "trunk", "motorway"].map((k) => base[k] ? `<path class="base-${k}" d="${base[k]}"></path>` : "").join("") +
+    // outside Berlin and Potsdam: faded
+    `<path class="outside" d="M${-far},${-far}H${far}V${far}H${-far}Z${m.districts.map((d) => d.d).join("")}"></path>` +
     m.ortsteile.map((o) => `<path class="ot" d="${o.d}" data-name="${esc(o.name)}" tabindex="0" role="button" ` +
                            `aria-label="${esc(o.name)} (${esc(o.district)})"></path>`).join("") +
     m.districts.map((d) => `<path class="bz" d="${d.d}"></path>`).join("") +
     m.ortsteile.map((o) => `<text class="ot-label" x="${o.x}" y="${o.y}" data-name="${esc(o.name)}">${esc(o.name)}</text>`).join("") +
     pins + "</svg>" +
     `<div class="map-zoom"><button type="button" data-zoom="in" aria-label="Zoom in">+</button>` +
-    `<button type="button" data-zoom="out" aria-label="Zoom out">−</button></div>`;
+    `<button type="button" data-zoom="out" aria-label="Zoom out">−</button></div>` +
+    (base.green ? `<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>` : "");
   paintArea();
   frame();
 }

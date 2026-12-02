@@ -6,6 +6,7 @@ several sites gets one card (see flats). Runs inside --loop (or --serve) on
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import logging
@@ -299,8 +300,11 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._send(404, b"not found")
             return self._send(200, body, "application/pdf")
-        if path == "/api/area":  # the map in ⚙ Settings
-            return self._send(200, json.dumps(area.view(self.cfg), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        if path == "/api/area":  # the map in ⚙ Settings, with what's under it (~0.7 MB, a fifth of it gzipped: the phone)
+            body, headers = json.dumps(area.view(self.cfg), ensure_ascii=False).encode(), {}
+            if "gzip" in self.headers.get("Accept-Encoding", ""):
+                body, headers = gzip.compress(body, 6), {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
+            return self._send(200, body, "application/json; charset=utf-8", headers)
         if path == "/api/avoid":  # the streets to avoid, in ⚙ Settings
             return self._send(200, json.dumps(avoid.view(self.cfg), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if path in ("/api/listings", "/api/checks"):  # /api/checks: polled every few seconds while a check runs

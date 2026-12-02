@@ -29,6 +29,7 @@ import re
 from pathlib import Path
 
 MAP = Path(__file__).with_name("berlin.json")
+BASE = Path(__file__).with_name("basemap.json")  # what's under the map: green, water, motorways (see basemap)
 HALF = 0.5
 COLOURS = ("red", "orange")
 
@@ -36,6 +37,18 @@ COLOURS = ("red", "orange")
 @functools.cache
 def berlin() -> dict:
     return json.loads(MAP.read_text(encoding="utf-8"))
+
+
+@functools.cache
+def basemap() -> dict:
+    """Parks, woods and the like, water, and the motorways and trunk roads, drawn under the map in ⚙ Settings so
+    it's easier to find your way on it: SVG paths in berlin.json's map units, from OpenStreetMap (© its
+    contributors, ODbL; Geofabrik's Brandenburg extract of 1 Dec 2026), merged and simplified to about 25 m, green
+    under ~4 ha left out. Only for the eye: nothing is decided by it."""
+    try:
+        return json.loads(BASE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def ortsteile() -> set[str]:
@@ -149,6 +162,6 @@ def save(cfg: dict, red: list[str], orange: list[str]) -> None:
 def view(cfg: dict) -> dict:
     """For the map in ⚙ Settings: Berlin, the picks, and the [bonus] daily places as pins."""
     area = cfg["area"]
-    return {"map": berlin(), "red": area.get("red", []), "orange": area.get("orange", []), "half": HALF,
+    return {"map": berlin(), "base": basemap(), "red": area.get("red", []), "orange": area.get("orange", []), "half": HALF,
             "pins": [{"name": d.get("name", ""), "lat": d["lat"], "lon": d["lon"], "pill": d.get("pill", "")}
                      for d in (cfg.get("bonus") or {}).get("daily", []) if "lat" in d and "lon" in d]}
