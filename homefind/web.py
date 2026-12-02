@@ -552,7 +552,9 @@ class Handler(BaseHTTPRequestHandler):
                     if found and not said and not self.applier.has_picture(found, src):
                         said = {"again": True}  # homefind restarted (or moved on): the picture once more
                     wait = body.get("wait")
-                    if not (found and not said and isinstance(wait, (int, float)) and wait > 0):
+                    if found:
+                        said = {**said, "key": found}  # which flat it is: answers handed on between tabs say so
+                    if not (found and len(said) == 1 and isinstance(wait, (int, float)) and wait > 0):
                         return self._send(200 if found else 404, json.dumps(said).encode(), "application/json; charset=utf-8")
                     waiting = found, src, min(wait, ANSWER_WAIT)
                 else:
@@ -570,13 +572,25 @@ class Handler(BaseHTTPRequestHandler):
                 self.applier.opened(body["key"], send=body.get("how") == "send")
         if waiting:
             # A helper that asked to wait (`wait`: seconds) hears your answer the moment you give it, rather than
-            # when it next asks: Firefox runs a tab out of sight (behind homefind's own) on a slow clock.
+            # when it next asks: Firefox runs a tab out of sight (behind homefind's own) on a slow clock. Only one
+            # waits at a time, and hears of the other ads' answers too, to hand on to their tabs (Applier.hold).
             found, src, wait = waiting
-            end = time.monotonic() + wait
-            while (not (said := self.applier.answer_for(found, src)) and self.applier.has_picture(found, src)
-                   and time.monotonic() < end):
-                time.sleep(0.1)
-            return self._send(200, json.dumps(said or {}).encode(), "application/json; charset=utf-8")
+            if not self.applier.hold(found):  # another ad's report is waiting: this one asks again in a bit
+                return self._send(200, json.dumps({"key": found}).encode(), "application/json; charset=utf-8")
+            said = {}
+            try:
+                end = time.monotonic() + wait
+                while self.applier.has_picture(found, src) and time.monotonic() < end:
+                    if mine := self.applier.answer_for(found, src):
+                        said = mine
+                        break
+                    if other := self.applier.answer_elsewhere(found):
+                        said = {"other": other}
+                        break
+                    time.sleep(0.1)
+            finally:
+                self.applier.release()
+            return self._send(200, json.dumps({**said, "key": found}).encode(), "application/json; charset=utf-8")
         self._send(204)
 
     def _open_on_pc(self, store: Store, key: str, how: str) -> bool:

@@ -22,6 +22,8 @@
 // @connect      localhost
 // @grant        GM_xmlhttpRequest
 // @grant        GM_openInTab
+// @grant        GM_setValue
+// @grant        GM_addValueChangeListener
 // @grant        window.close
 // @grant        unsafeWindow
 // @run-at       document-start
@@ -218,6 +220,23 @@
                                         : sleep(ms);
   // How long a security check's report waits at homefind for your answer, which comes back the moment you give it.
   const ANSWER_WAIT = 20;
+  // Only one tab's report waits there at a time (Firefox gives all the tabs 6 connections to homefind between them):
+  // it hears of every ad's answer, and hands the others' to their tabs here (the others ask again every couple of
+  // seconds too). homefind says which flat this tab's ad is (`key`) when it answers a security check's report.
+  const ANSWER_SHARED = "homefind:answer";
+  let checkKey = null;
+  const heard = (said) => {
+    if (said?.key) checkKey = said.key;
+    if (said?.other) try { GM_setValue(ANSWER_SHARED, { ...said.other, at: Date.now() }); } catch { /* asked again */ }
+    return said;
+  };
+  try {
+    GM_addValueChangeListener(ANSWER_SHARED, (name, before, a) => {
+      if (!a?.answer || !checkKey || a.key !== checkKey) return;
+      typeCheck(a).catch(() => {});
+      pickWall(a).catch(() => {});
+    });
+  } catch { /* an older Tampermonkey: this tab hears its answer when it asks */ }
 
   // ---- the box in the corner: what it did, and "✉ Fill in" (or "⟳ Update helper", see offerUpdate)
   let box;
@@ -712,24 +731,29 @@
         if (!body.image) return;
       }
       body.wait = ANSWER_WAIT;
-      const said = await call("POST", "/api/apply-report", body, (ANSWER_WAIT + 10) * 1000);
+      const said = heard(await call("POST", "/api/apply-report", body, (ANSWER_WAIT + 10) * 1000));
       relay.sent = said?.again ? null : src;
-      if (!said?.answer || said.src !== src || relay.answered === src) return;
-      const now = checkPicture();  // it waited for you: still the same picture?
-      if (!now || now.getAttribute("src") !== src) return;
-      const form = now.closest("form");
-      const box = form?.querySelector('input[name="userAnswer"], input:not([type=hidden])');
-      const ok = form?.querySelector("button[type=submit], input[type=submit]");
-      if (!box || !ok) return;
-      relay.answered = src;
-      relay.used = true;
-      put(box, said.answer);
-      await pause(300);
-      say("Typing in the answer from homefind…");
-      ok.click();
+      if (said?.answer && said.src === src) await typeCheck(said);
     } catch { /* homefind away for a moment: asked again in a bit */ } finally {
       relay.busy = false;
     }
+  }
+  // Your answer ({src, answer}), typed in and confirmed: if it's for the picture up now (it may have waited for you).
+  async function typeCheck(said) {
+    const src = said.src;
+    if (relay.answered === src) return;
+    const now = checkPicture();
+    if (!now || now.getAttribute("src") !== src) return;
+    const form = now.closest("form");
+    const box = form?.querySelector('input[name="userAnswer"], input:not([type=hidden])');
+    const ok = form?.querySelector("button[type=submit], input[type=submit]");
+    if (!box || !ok) return;
+    relay.answered = src;
+    relay.used = true;
+    put(box, said.answer);
+    await pause(300);
+    say("Typing in the answer from homefind…");
+    ok.click();
   }
 
   // ---- a bot check in place of the ad (botCheck), e.g. a grid of pictures ("select all hats"): how it's built goes
@@ -825,37 +849,42 @@
                      }) } };
       if (src !== wallRelay.sent) body.image = image;
       body.wait = ANSWER_WAIT;
-      const said = await call("POST", "/api/apply-report", body, (ANSWER_WAIT + 10) * 1000);
+      const said = heard(await call("POST", "/api/apply-report", body, (ANSWER_WAIT + 10) * 1000));
       wallRelay.sent = said?.again ? null : src;
-      if (!said?.answer || said.src !== src || wallRelay.answered === src) return;
-      // It waited for you: still the same puzzle, with nothing picked in Firefox meanwhile (ticks change the picture)?
-      const now = wallPuzzle();
-      let again = null;
-      try { again = now && `awswaf:${fnv(now.canvas.toDataURL("image/jpeg", 0.9))}`; } catch { /* can't tell: leave it */ }
-      if (again !== src) return;
-      wallRelay.answered = src;
-      if (said.answer === "new") {
-        say("Getting a new puzzle for homefind…");
-        now.refresh?.click();
-        return;
-      }
-      say("Picking the pictures from homefind…");
-      const want = said.answer === "none" ? [] : said.answer.split(",").map((n) => now.cells[Number(n) - 1]).filter(Boolean);
-      for (const cell of want) {
-        if (!ticked(cell)) cell.click();
-        await pause(250 + Math.random() * 250);
-      }
-      if (want.some((cell) => !ticked(cell))) {  // it didn't take the clicks: it's yours to pass in Firefox
-        wallRelay.stuck = true;
-        const note = `Couldn't pick the pictures in Firefox: pass ${SITE.name}'s check there, and the form gets filled in then.`;
-        say(note, "wait");
-        return tell("ready", note);
-      }
-      await pause(300);
-      now.verify?.click();
+      if (said?.answer && said.src === src) await pickWall(said);
     } catch { /* homefind away for a moment: asked again in a bit */ } finally {
       wallRelay.busy = false;
     }
+  }
+  // The tiles you tapped ({src, answer}), picked and confirmed: if it's for the puzzle up now.
+  async function pickWall(said) {
+    const src = said.src;
+    if (wallRelay.answered === src || wallRelay.stuck) return;
+    // It may have waited for you: still the same puzzle, with nothing picked in Firefox meanwhile (ticks change the picture)?
+    const now = wallPuzzle();
+    let again = null;
+    try { again = now && `awswaf:${fnv(now.canvas.toDataURL("image/jpeg", 0.9))}`; } catch { /* can't tell: leave it */ }
+    if (again !== src) return;
+    wallRelay.answered = src;
+    if (said.answer === "new") {
+      say("Getting a new puzzle for homefind…");
+      now.refresh?.click();
+      return;
+    }
+    say("Picking the pictures from homefind…");
+    const want = said.answer === "none" ? [] : said.answer.split(",").map((n) => now.cells[Number(n) - 1]).filter(Boolean);
+    for (const cell of want) {
+      if (!ticked(cell)) cell.click();
+      await pause(250 + Math.random() * 250);
+    }
+    if (want.some((cell) => !ticked(cell))) {  // it didn't take the clicks: it's yours to pass in Firefox
+      wallRelay.stuck = true;
+      const note = `Couldn't pick the pictures in Firefox: pass ${SITE.name}'s check there, and the form gets filled in then.`;
+      say(note, "wait");
+      return tell("ready", note);
+    }
+    await pause(300);
+    now.verify?.click();
   }
 
   // ---- the form was sent (by you, or by `run`): it went through once the site says so, or the form

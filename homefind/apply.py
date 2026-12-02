@@ -230,7 +230,9 @@ class Applier:
         self.cfg, self.opts, self.notifier = cfg, cfg["apply"], notifier
         self.report_path = Path(cfg["run"]["db_path"]).parent / "apply-last.json"
         self.steps: dict[str, dict] = {}  # listing key -> {step, note, at, auto, send}; captcha, heard: see captcha
-        self.answers: dict[str, dict] = {}  # listing key -> {src, answer}: typed in on a card, for the userscript
+        self.answers: dict[str, dict] = {}  # listing key -> {src, answer, told}: typed in on a card, for the userscript
+        self.held: str | None = None  # the listing whose helper's report waits at homefind for an answer (see hold)
+        self._held_lock = threading.Lock()
 
     def problem(self) -> str | None:
         """Why it can't apply, or None."""
@@ -445,7 +447,34 @@ class Applier:
     def answer_for(self, key: str, src: str) -> dict | None:
         """The answer to the picture at `src`, once: for the userscript to type in."""
         a = self.answers.get(key)
-        return self.answers.pop(key) if a and a["src"] == src else None
+        if not (a and a["src"] == src):
+            return None
+        del self.answers[key]
+        return {"src": a["src"], "answer": a["answer"]}
+
+    # Firefox lets the helper's tabs have only 6 connections to homefind between them (and filling in a form needs
+    # some too), so with several security checks up at once only one tab's report waits here for an answer: it gets
+    # the answer for whichever check you answer first, and hands it to that ad's tab (apply.user.js, `heard`). The
+    # others ask again every couple of seconds, and get theirs then if it hasn't reached them already.
+    def hold(self, key: str) -> bool:
+        """`key`'s report may wait here: no other one is."""
+        with self._held_lock:
+            if self.held is not None:
+                return False
+            self.held = key
+            return True
+
+    def release(self) -> None:
+        with self._held_lock:
+            self.held = None
+
+    def answer_elsewhere(self, key: str) -> dict | None:
+        """An answer to another ad's security check than `key`'s, not handed on yet: {key, src, answer}."""
+        for k, a in list(self.answers.items()):
+            if k != key and not a.get("told") and self.has_picture(k, a["src"]):
+                a["told"] = True
+                return {"key": k, "src": a["src"], "answer": a["answer"]}
+        return None
 
     def _sent_today(self, store: Store) -> int:
         day, _, n = (store.meta_get("apply_sent") or "").partition(" ")
