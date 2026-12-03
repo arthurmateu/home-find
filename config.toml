@@ -108,6 +108,8 @@ telegram_chat_id = ""
 # switches in the web UI's Settings, through the Firefox helper (see the README). What goes in
 # the form is in apply.toml, which stays off GitHub.
 max_per_day = 10             # Full auto sends at most this many a day (counting ✉ Apply's sends)
+space_minutes = 3            # Full auto opens one site's ads at least this far apart (and up to a minute more):
+                             # many at once look like a bot (ImmoScout24 nearly suspended the account over 9 in a minute)
 
 [replies]
 # Landlords' replies, read from your mailbox while --loop runs (see the README): they go on the

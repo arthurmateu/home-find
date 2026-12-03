@@ -97,6 +97,7 @@ DEFAULTS: dict = {
     "apply": {
         "profile": "apply.toml",
         "max_per_day": 10,  # Full auto sends at most this many a day (counting ✉ Apply's sends)
+        "space_minutes": 3,  # Full auto opens one site's ads at least this far apart (see apply.py)
         "firefox": "",      # Firefox to open ads in (Full auto); empty = Windows' one under WSL, else any
         # What an ad asks you to put in your message gets drafted by Claude Code (asks.py): the claude
         # command (empty = the one on PATH or in ~/.local/bin), and the model it uses.

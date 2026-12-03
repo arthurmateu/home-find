@@ -839,7 +839,7 @@ function appliedBadge(l) {
 // ---- applying (apply.py): the Firefox helper fills in the ad's contact form (on the sites in apply.FORMS).
 // l.applying is where that's at: a step, and a note to show on the card.
 const canApply = (l) => !!data.apply && data.apply.forms.includes(l.source) && !l.gone;
-const BUSY = { opening: "Opening…", filling: "Filling in…", sending: "Sending…", captcha: "Security check…" };
+const BUSY = { queued: "Waiting its turn…", opening: "Opening…", filling: "Filling in…", sending: "Sending…", captcha: "Security check…" };
 const waitsForYou = (l) => l.applying?.step === "ready";
 // Worth following closely (see poll): on its way, or waiting for you since less than half an hour.
 const applyActive = (l) => !!BUSY[l.applying?.step] || (waitsForYou(l) && Date.now() / 1000 - l.applying.at < 1800);

@@ -16,7 +16,11 @@ Three switches on the web page's Settings (SWITCHES) say what it does by itself:
   one, see app._first_here) are opened in Firefox by themselves, on every site in
   FORMS: a Match (rules.tier) gets sent (#homefind=send), at most
   apply.max_per_day a day and only without ⚠ warnings; a Good one, or a Match
-  that can't be sent, gets the form filled in for you (#homefind=auto).
+  that can't be sent, gets the form filled in for you (#homefind=auto). One site's
+  ads open apply.space_minutes apart (and a little more, at random): many at once
+  look like a bot to the site (ImmoScout24 nearly suspended the account over nine in
+  a minute), so the others wait their turn on their cards (step "queued"), the ones
+  to send first.
 A form that asks for something apply.toml doesn't cover is never sent: it's left
 waiting for you.
 
@@ -34,6 +38,7 @@ import hashlib
 import json
 import logging
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -66,6 +71,8 @@ FORMS = {"immoscout": re.compile(r"immobilienscout24\.de/(?:en/)?expose/(\d+)"),
 # inberlinwohnen links there), and those are berlinovo's own ads as well.
 ALSO = {"inberlinwohnen": ("berlinovo",)}
 SOURCES = ["immoscout"]  # where you'd rather apply: a flat turning up there after another site is news (app._first_here)
+SITE_NAMES = {"immoscout": "ImmoScout24", "immowelt": "Immowelt", "kleinanzeigen": "Kleinanzeigen", "wggesucht": "WG-Gesucht",
+              "inberlinwohnen": "The landlord's site", "berlinovo": "berlinovo"}  # in what the cards say
 SWITCHES = {"auto": False, "fill": True, "send": False}  # the Settings' switches (see above), and how they start
 AUTO_TIERS = ("match", "good")  # what Full auto opens: Matches to send, Good ones to fill in
 STEPS = ("opening", "filling", "ready", "sending", "captcha", "sent", "failed")
@@ -86,6 +93,7 @@ GONE_QUIET = {
     "captcha": (CAPTCHA_QUIET_SECONDS, "Firefox stopped asking about the security check: was its tab closed? "
                                        "Check the ad in Firefox before applying again."),
 }
+JITTER_SECONDS = 60  # what's added at random to apply.space_minutes, each time
 SIGNED_IN_SECONDS = 60  # follow_up: after opening an everreal form with the mail's sign-in, before opening others there
 CAPTCHA_MAX_BYTES = 400_000  # the security check's picture, as a data: URL (ImmoScout24's are a few kB)
 
@@ -231,6 +239,11 @@ class Applier:
         self.report_path = Path(cfg["run"]["db_path"]).parent / "apply-last.json"
         self.steps: dict[str, dict] = {}  # listing key -> {step, note, at, auto, send}; captcha, heard: see captcha
         self.answers: dict[str, dict] = {}  # listing key -> {src, answer, told}: typed in on a card, for the userscript
+        self.queue: list[dict] = []  # Full auto's ads waiting their turn: {key, source, url, send}; see _enqueue
+        self.next_open: dict[str, float] = {}  # site -> when homefind may open another of its ads in Firefox
+        self._queue_lock = threading.Lock()
+        self._queue_wake = threading.Event()
+        self._queue_thread: threading.Thread | None = None
         self.held: str | None = None  # the listing whose helper's report waits at homefind for an answer (see hold)
         self._held_lock = threading.Lock()
 
@@ -260,19 +273,28 @@ class Applier:
         """An application is under way: on its way (opening, filling in, sending; see GONE_QUIET) or waiting
         for you to send it, since less than ACTIVE_SECONDS. Restarting homefind now would lose track of it."""
         now = time.time()
+        if self.queue:  # it'd forget them
+            return True
         return any(now - s["at"] < (GONE_QUIET[s["step"]][0] if s["step"] in GONE_QUIET else ACTIVE_SECONDS)
                    for s in list(self.steps.values()) if s["step"] in ("opening", "filling", "ready", "sending", "captcha"))
 
     def cancel(self, key: str) -> None:
         """Cancel on the card: it stops following the application. A tab still open in Firefox carries on
-        (it's for you to close): a form sent from it still moves the flat to Applied (see report)."""
+        (it's for you to close): a form sent from it still moves the flat to Applied (see report). One waiting its
+        turn stays shut."""
         self.steps.pop(key, None)
+        with self._queue_lock:
+            gone = [q for q in self.queue if q["key"] == key]
+            self.queue = [q for q in self.queue if q["key"] != key]
+        for source in {q["source"] for q in gone}:
+            self._renote(source)
 
     def opened(self, key: str, auto: bool = False, send: bool = False) -> None:
         """The ad is opening in a new tab, for the userscript to fill in: ✉ Apply on a card
         did that, or Full auto (`auto`); either may be going to send it too (`send`)."""
         self.steps[key] = {"step": "opening", "note": "Opening the ad in Firefox…", "at": time.time(),
                            "auto": auto, "send": send}
+        self._spaced(key.partition(":")[0])
 
     def auto(self, listing, verdict, tier: str | None, store: Store, holds: list[str] = ()) -> None:
         """A new flat that isn't a repost, in `tier` (rules.tier): with Full auto on, it opens a Match in
@@ -296,9 +318,98 @@ class Applier:
             log.info("Full auto: %d sent today already (apply.max_per_day), only filling it in", self.opts["max_per_day"])
             send = False
         log.info("Full auto (%s, %s): %s", tier, "send" if send else "fill in", listing.url)
-        self.opened(listing.key, auto=True, send=send)
-        open_in_firefox(f"{listing.url}#homefind={'send' if send else 'auto'}&key={quote(listing.key, safe='')}",
-                        self.opts.get("firefox") or "")
+        self._enqueue(listing.key, listing.source, listing.url, send)
+
+    # ---- Full auto's ads, one site's apply.space_minutes apart (see the top): one that comes while another of
+    # its site's was opened less than that ago waits its turn here, and a thread opens it then, if it's still
+    # worth it (not applied to, hidden, gone or cancelled by then; sent only while max_per_day allows).
+    def _gap(self) -> float:
+        return float(self.opts.get("space_minutes", 3)) * 60 + random.uniform(0, JITTER_SECONDS)
+
+    def _spaced(self, source: str) -> None:
+        """One of `source`'s ads was just opened (by Full auto, ✉ Apply or a mail's form): the next waits."""
+        with self._queue_lock:
+            self.next_open[source] = max(self.next_open.get(source, 0), time.time() + self._gap())
+
+    def _enqueue(self, key: str, source: str, url: str, send: bool) -> None:
+        with self._queue_lock:
+            now_ok = time.time() >= self.next_open.get(source, 0) and not any(q["source"] == source for q in self.queue)
+            if not now_ok:
+                self.queue.append({"key": key, "source": source, "url": url, "send": send})
+                self.queue.sort(key=lambda q: not q["send"])  # the ones to send first, else as they came
+                if not self._queue_thread:
+                    self._queue_thread = threading.Thread(target=self._run_queue, name="apply-queue", daemon=True)
+                    self._queue_thread.start()
+        if now_ok:
+            self._open(key, url, send)
+            return
+        self.steps[key] = {"step": "queued", "note": "", "at": time.time(), "auto": True, "send": send}
+        self._renote(source)
+        self._queue_wake.set()
+
+    def _open(self, key: str, url: str, send: bool) -> None:
+        self.opened(key, auto=True, send=send)
+        open_in_firefox(f"{url}#homefind={'send' if send else 'auto'}&key={quote(key, safe='')}", self.opts.get("firefox") or "")
+
+    def _renote(self, source: str) -> None:
+        """The cards of `source`'s ads waiting their turn: when each opens, about."""
+        gap = float(self.opts.get("space_minutes", 3)) * 60 + JITTER_SECONDS / 2
+        with self._queue_lock:
+            waiting = [q for q in self.queue if q["source"] == source]
+            at = self.next_open.get(source, 0)
+        site = SITE_NAMES.get(source, source)
+        for i, q in enumerate(waiting):
+            s = self.steps.get(q["key"])
+            if s and s["step"] == "queued":
+                when = time.strftime("%H:%M", time.localtime(max(at, time.time()) + i * gap))
+                s["note"] = (f"Waiting its turn: opens in Firefox at about {when}. {site} gets one ad opened every few "
+                             f"minutes, so it doesn't look like a bot.")
+
+    def _run_queue(self) -> None:
+        while True:
+            with self._queue_lock:
+                due = [(self.next_open.get(q["source"], 0), q) for q in self.queue]
+                first = min(due, key=lambda d: d[0], default=None)  # the queue's order within a site: min keeps it
+            if not first:
+                self._queue_wake.wait(60)
+                self._queue_wake.clear()
+                continue
+            wait = first[0] - time.time()
+            if wait > 0:
+                self._queue_wake.wait(min(wait, 60))
+                self._queue_wake.clear()
+                continue
+            q = first[1]
+            with self._queue_lock:
+                if q not in self.queue:
+                    continue
+                self.queue.remove(q)
+            try:
+                self._turn(q)
+            except Exception:  # noqa: BLE001 - the others still get their turn
+                log.exception("Full auto: couldn't open %s", q["key"])
+            self._renote(q["source"])
+
+    def _turn(self, q: dict) -> None:
+        s = self.steps.get(q["key"])
+        if not s or s["step"] != "queued":
+            return  # cancelled on its card, or something else took its place
+        with Store(self.cfg["run"]["db_path"]) as store:
+            row = store.row(q["key"])
+            why = ("it's not there any more" if not row else "the ad was taken down" if row.gone else
+                   "you applied already" if row.applied else "you hid it" if row.status == "hidden" else None)
+            send = q["send"]
+            if not why and send and self._sent_today(store) >= self.opts["max_per_day"]:
+                log.info("Full auto: %d sent today already (apply.max_per_day), only filling it in", self.opts["max_per_day"])
+                send = False
+            if not why and not switches(store)["auto"]:
+                why = "Full auto was switched off"
+        if why:
+            log.info("Full auto: not opening %s after all: %s", q["key"], why)
+            self.steps.pop(q["key"], None)
+            return
+        log.info("Full auto: its turn, %s (%s)", q["key"], "send" if send else "fill in")
+        self._open(q["key"], q["url"], send)
 
     def follow_up(self, store: Store, forms: list[dict]) -> None:
         """The forms landlords' mails just asked you to fill in, that the helper fills in (replies.follow_ups):
