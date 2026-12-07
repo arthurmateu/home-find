@@ -62,7 +62,7 @@ CLOSED = ("turned_down", "withdrawn")  # stages after which a landlord's mail na
 RANK = {None: 0, "replied": 1, "invited": 2, "viewing": 3, "turned_down": 4, "got_it": 5, "withdrawn": 6}
 PUSHED = {"booked": "📅 Viewing booked", "viewing": "📩 Invited to a viewing", "turned_down": "✗ Turned down",
           "asks": "✍ They want something", "reply": "↩ Reply", "unread": "✉ New message on ImmoScout24"}
-RULES = 9              # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
+RULES = 10             # the rules' version (SAYS, match, ...): a new one gets the mailbox read again with them (_again)
 MATCH = 60             # points a mail needs to be about a flat (see _evidence)
 LIST_OF_ADS = 3        # a mail naming this many flats is a list of ads, unless one of them by its ad number alone
 BY_NUMBER = 100        # ... _evidence's points for the ad number
@@ -531,6 +531,11 @@ def match(flats: list[Flat], mail: Mail, threads: dict[str, str], automatic: boo
             said, by, why = _evidence(f, mail.hay, streets, folded, sender)
             if said or by:
                 scored.append([said, by, why, f])
+    # A title that's only the start of another one named here ("Gemütliche 2-Zimmer-Wohnung" in "Gemütliche
+    # 2-Zimmer-Wohnung im Herzen der Stadt!") doesn't name its flat: the longer one does.
+    titled = {id(s[3]): max((t for t in s[3].titles if t in folded), key=len, default="") for s in scored}
+    scored = [s for s in scored if not (s[0] < BY_NUMBER and s[0] - 60 < MATCH and (t := titled[id(s[3])])
+                                        and any(len(titled[id(o[3])]) > len(t) and t in titled[id(o[3])] for o in scored))]
     named = [s for s in scored if s[0] >= MATCH]
     by_number = [s for s in named if s[0] >= BY_NUMBER]
     if len(by_number) == 1:  # its ad number settles it: other flats with a title like it don't make it a list of ads
