@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import app, apply, area, asks, avoid, geo, keep, messenger, net, phone, replies, translate, update
 from .notify import headline
@@ -221,6 +221,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
             "mail": replies.status(store, cfg),  # reading replies: when the mailbox was last read, any problem
             "apply": applier and {"switches": apply.switches(store), "problem": applier.problem(),
                                   "forms": list(apply.FORMS), "max_per_day": cfg["apply"]["max_per_day"],
+                                  "waits": applier.waits(),  # the sites whose turn it isn't: ✉ Apply waits there
                                   "helper": helper(store), "version": apply.version(store)},
             "update": updater and updater.status()}  # homefind's code or config changed: see update.py
 
@@ -517,7 +518,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204)
 
     def _apply(self, path: str, body: dict):
-        """✉ Apply on a card ({key, how}: it opened the ad for the Firefox helper to fill in, or send), its
+        """✉ Apply on a card ({key, how, opened}: it opened the ad for the Firefox helper to fill in, or send; or, not
+        `opened` (the site's turn hadn't come, or from the phone), homefind opens it in Firefox when it has: Applier.apply), its
         Cancel ({key}: stop following that application, on every site the flat is on), the Settings'
         switches ({auto, fill, send}, any of them, see apply.SWITCHES), and what the helper reports
         ({site, ad, step, ...}, see Applier.report)."""
@@ -566,10 +568,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, b"bad answer")
                 if not any(self.applier.answer(k, answer) for k in self._ads(store, body["key"])):
                     return self._send(409, b"there's no security check waiting for an answer any more")
-            else:
-                if self.phone and not self._open_on_pc(store, body["key"], body.get("how") or "fill"):
+            else:  # ✉ Apply: opened on the PC's page already, or to open in Firefox here when it's the site's turn
+                how, opened = body.get("how") or "fill", body.get("opened", True) is True and not self.phone
+                ad = None if opened else next((r.listing for f in flats(self.cfg, store) for r in f
+                                               if r.listing.key == body["key"]), None)
+                if not ad and not opened:
                     return self._send(404)
-                self.applier.opened(body["key"], send=body.get("how") == "send")
+                self.applier.apply(body["key"], ad.url if ad else "", how, opened)
         if waiting:
             # A helper that asked to wait (`wait`: seconds) hears your answer the moment you give it, rather than
             # when it next asks: Firefox runs a tab out of sight (behind homefind's own) on a slow clock. Only one
@@ -592,15 +597,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.applier.release()
             return self._send(200, json.dumps({**said, "key": found}).encode(), "application/json; charset=utf-8")
         self._send(204)
-
-    def _open_on_pc(self, store: Store, key: str, how: str) -> bool:
-        """✉ Apply on the phone: the ad opens in Firefox on this PC, for the helper (there's none on a phone)."""
-        ad = next((r.listing for f in flats(self.cfg, store) for r in f if r.listing.key == key), None)
-        if not ad:
-            return False
-        log.info("apply %s: from the phone, opening it in Firefox here", key)
-        apply.open_in_firefox(f"{ad.url}#homefind={how}&key={quote(key, safe='')}", self.cfg["apply"].get("firefox") or "")
-        return True
 
 
 class PhoneHandler(Handler):

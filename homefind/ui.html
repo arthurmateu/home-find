@@ -906,12 +906,22 @@ const applyHow = () => data.apply.switches.send ? "send" : data.apply.switches.f
 // in the meantime would otherwise leave the card on "Filling in…" for minutes).
 const CANCEL = `<button class="btn" data-act="cancel-apply" title="Stop following this application here. If its tab is ` +
                `still open in Firefox, close it there: a form sent from it still moves the flat to Applied.">Cancel</button>`;
+// A site whose turn it isn't (apply.Applier.waits: one application there a moment ago, or one still on its way):
+// ✉ Apply has the ad wait its turn there, and homefind opens it in Firefox then. Many at once look like a bot.
+const mustWait = (l) => !!data.apply?.waits && l.source in data.apply.waits;
+function waitTip(l) {
+  const at = data.apply.waits[l.source], site = sourceName(l.source);
+  if (!at) return `An application on ${site} is on its way: this one waits its turn, then opens in Firefox by itself a few minutes after it`;
+  const when = new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return `${site} had an application a moment ago: this one waits its turn, then opens in Firefox by itself at about ${when}`;
+}
 function applyButton(l) {
   if (!canApply(l) || l.status === "applied") return "";
   if (BUSY[l.applying?.step]) return `<button class="btn" disabled>${BUSY[l.applying.step]}</button>${CANCEL}`;
   if (data.phone) return phoneApplyButton(l);
   const how = applyHow(), site = sourceName(l.source);
   const tip = how && data.apply.problem ? `Can't apply: ${data.apply.problem}`
+    : how && mustWait(l) ? waitTip(l)
     : { send: `Opens the ad in a new tab, fills in ${site}'s contact form there and sends it`,
         fill: `Opens the ad in a new tab and fills in ${site}'s contact form there, for you to check and send`,
         "": `Opens the ad in a new tab (Autofill is off: ✉ Fill in is in its corner there)` }[how];
@@ -922,6 +932,7 @@ function applyButton(l) {
 function phoneApplyButton(l) {
   const how = applyHow() || "fill", site = sourceName(l.source);
   const tip = data.apply.problem ? `Can't apply: ${data.apply.problem}`
+    : mustWait(l) ? waitTip(l)
     : how === "send" ? `Opens the ad in Firefox on your PC, fills in ${site}'s contact form there and sends it`
     : `Opens the ad in Firefox on your PC and fills in ${site}'s contact form there, for you to send from the PC`;
   return `<button class="btn" data-act="fill" data-how="${how}" title="${esc(tip)}">` +
@@ -1881,12 +1892,14 @@ async function post(path, body) {  // the error says what went wrong, in words
   }
   if (!r.ok) throw new Error(r.status === 409 ? await r.text() : r.status === 404 && update ? updating() : `HTTP ${r.status}`);
 }
-// ✉ Apply: the link opens the ad; homefind hears of it, so the card can follow along.
-async function applying(key, how) {
-  put(key, { applying: { step: "opening", note: "Opening the ad…", at: Date.now() / 1000 } });
+// ✉ Apply: the link opens the ad (`opened`); homefind hears of it, so the card can follow along. Not when it's
+// to wait its site's turn (mustWait), or on the phone: homefind opens it in Firefox, then.
+async function applying(key, how, opened = true) {
+  put(key, { applying: opened ? { step: "opening", note: "Opening the ad…", at: Date.now() / 1000 }
+                              : { step: "queued", note: "Waiting its turn…", at: Date.now() / 1000 } });
   refresh();
   try {
-    await post("/api/apply", { key, how });
+    await post("/api/apply", { key, how, opened });
   } catch (e) {
     toast(`homefind didn't hear of it: ${e.message}`);
   }
@@ -2516,7 +2529,10 @@ $("grid").addEventListener("click", (e) => {
   else if (act === "cancel-apply") cancelApplying(l.key);
   else if (act === "not-this-flat") notThisFlat(l.key, el.dataset.id);
   else if (act === "fill" && el.dataset.how) {  // without: it only opens the ad
-    if (data.apply.problem) { e.preventDefault(); toast(`Can't apply: ${data.apply.problem}.`); } else applying(l.key, el.dataset.how);
+    // Not opened here (the helper doesn't either, see apply.user.js) when it's to wait its turn, nor on the phone.
+    const later = data.phone || mustWait(l);
+    if (data.apply.problem || later) e.preventDefault();
+    if (data.apply.problem) toast(`Can't apply: ${data.apply.problem}.`); else applying(l.key, el.dataset.how, !later);
   }
   else if (act === "hide") setStatus(l.key, l.status !== "hidden" ? "hidden" : wasApplied(l) ? "applied" : null, l.applied_at);
   else if (act === "sites") showSites(openSites === l.key ? null : l.key);
