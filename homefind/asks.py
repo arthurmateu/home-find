@@ -204,6 +204,31 @@ def for_helper(cfg: dict, store: Store, listing, profile: dict) -> dict:
             "ask": {"note": note, "addition": said["addition"], "blanks": blanks}}
 
 
+# Where landlords send their own form after you've written to them on the portal (the action of a reply:
+# everreal for Adler, core and others; Wohnungshelden for degewo, berlinovo, Gewobag; Immomio for GESOBAU;
+# polyEstate for Covivio).
+FORM_HOSTS = re.compile(r"^https?://([^/]*\.)?(everreal\.co|wohnungshelden\.de|immomio\.(com|de)|polyestate\.de|degewo\.de)(/|$)", re.I)
+
+
+PORTALS = ("immoscout", "immowelt")  # their ads' contact forms are the portal's own, with a message box to leave empty
+
+
+def by_form(store: Store, listing) -> str | None:
+    """The landlord's name, when they've mailed you their own form to fill in after an application before
+    (replies.py): they go by that, not by what you write on the portal, so the message is left empty for them.
+    Only on a portal's ad (PORTALS): a landlord's own form (Wohnungshelden's, Immomio's) keeps it."""
+    from .replies import _landlord  # (replies imports apply, which uses this)
+    words = _landlord(listing.landlord)
+    if listing.source not in PORTALS or not words:
+        return None
+    for key, mail in store.replies().items():
+        if any(r["action"] and FORM_HOSTS.match(r["action"]) and not r["dismissed"] for r in mail):
+            row = store.row(key)
+            if row and _landlord(row.listing.landlord) == words:
+                return listing.landlord
+    return None
+
+
 def prepare(cfg: dict, db_path: str, listing, profile: dict | None) -> None:
     """Drafts it in the background as a flat comes in, so ✉ Apply needn't wait for Claude."""
     if not profile or not cue(listing.description):
@@ -212,7 +237,8 @@ def prepare(cfg: dict, db_path: str, listing, profile: dict | None) -> None:
     def run():
         try:
             with Store(db_path) as store:
-                draft(cfg, store, listing, profile)
+                if not by_form(store, listing):  # their message goes out empty: nothing to draft
+                    draft(cfg, store, listing, profile)
         except Exception:  # noqa: BLE001
             log.exception("asks: couldn't draft %s", listing.key)
 

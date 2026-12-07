@@ -412,6 +412,12 @@ telling which one a form is for): apply there, and Mark applied.
   on the card and (with Full auto) on your phone. `max_per_day` is under
   `[apply]` in `config.toml`.
 
+  Landlords who answer with a form of their own to fill in (everreal's for
+  Adler, core and others, Wohnungshelden's, Immomio's, polyEstate's, degewo's)
+  go by that, not by your message: once one of their mails has carried such a
+  form, their ImmoScout24 and Immowelt ads get the form's details only, with
+  the message box left empty.
+
   An ad that asks for things in your first message ("Bitte schickt mit der
   ersten Nachricht: Anzahl der Personen, Beruf und Nettoeinkommen …", nearly
   every private one on Kleinanzeigen) gets a short paragraph that answers it,

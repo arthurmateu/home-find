@@ -351,7 +351,9 @@ class Handler(BaseHTTPRequestHandler):
                 key = apply.key_of(store, q.get("site", ""), q.get("ad", ""), q.get("key"))
                 row = key and store.row(key)
                 follow_up = q.get("site") == "everreal" or (self.applier.steps.get(key) or {}).get("follow")
-                if row and not follow_up:  # not a form a landlord's mail asked for: you've written to them already
+                if row and not follow_up and asks.by_form(store, row.listing):  # they mail you a form of their own
+                    profile = {**profile, "message": ""}
+                elif row and not follow_up:  # not a form a landlord's mail asked for: you've written to them already
                     profile = asks.for_helper(self.cfg, store, row.listing, profile)
             return self._send(200, json.dumps(profile, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         if self.applier and path == "/api/is24-sync":  # the helper, on an ImmoScout24 page: read its messages now?
