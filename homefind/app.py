@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -24,6 +25,7 @@ MAX_BACKOFF_MINUTES = 6 * 60
 _planner = Fetcher(delay=1)  # transport.rest, for a new flat in the orange (see _trips)
 PUSHED_TIERS = ("match", "good")  # new flats in these tiers (rules.tier) are pushed to your phone
 CHECK_AFTER_HOURS = 6  # an ad seen online more recently than this isn't looked up to see if it's gone
+LOOKUP_RETRY_HOURS = 24  # an ad whose lookup couldn't tell waits this long, so the others get their turn
 
 
 def _every(cfg: dict, name: str) -> float:
@@ -266,17 +268,33 @@ def _find_offline(src, cfg: dict, store: Store, online: set[str]) -> list[str]:
         return sorted(gone)
     if not src.can_probe:
         return []
-    gone = []
-    for r in _to_check(src, cfg, store)[: int(src.opts.get("check_per_run", 5))]:
+    gone, failed = [], _failed_lookups(store, src.name)
+    due = [r for r in _to_check(src, cfg, store) if r.listing.key not in failed]
+    for r in due[: int(src.opts.get("check_per_run", 5))]:
         try:
             if _look_up(src, cfg, store, r):
                 gone.append(r.listing.key)
         except Blocked:
             break
         except Exception as e:  # noqa: BLE001 - leave the rest for next run
-            log.warning("%s: could not check %s (%s); trying again next run", src.name, r.listing.url, e)
+            log.warning("%s: could not check %s (%s); the others go first, this one again in %d h",
+                        src.name, r.listing.url, e, LOOKUP_RETRY_HOURS)
+            failed[r.listing.key] = stamp()
+            store.meta_set(f"lookup_failed:{src.name}", json.dumps(failed))
             break
     return gone
+
+
+def _failed_lookups(store: Store, name: str) -> dict[str, str]:
+    """`name`'s ads whose lookup couldn't tell in the last LOOKUP_RETRY_HOURS ({key: when}). Without this, the
+    one that's first in line (_to_check: applied, and least recently seen) would be the only one ever tried
+    while its page can't be read (an Immowelt ad behind DataDome's bot check, every hour for weeks)."""
+    try:
+        tried = json.loads(store.meta_get(f"lookup_failed:{name}") or "{}")
+    except ValueError:
+        tried = {}
+    since = stamp(datetime.now() - timedelta(hours=LOOKUP_RETRY_HOURS))
+    return {k: at for k, at in tried.items() if isinstance(at, str) and at >= since} if isinstance(tried, dict) else {}
 
 
 def _to_check(src, cfg: dict, store: Store) -> list:

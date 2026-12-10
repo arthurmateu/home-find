@@ -249,7 +249,8 @@ start (saved halfway through an edit, say) tries again every half minute.
   shows up as new).
   How it's found: each hourly check also looks up a few older ads
   (`check_per_run`: 5, WG-Gesucht 2; applied first, then the two tiers, then
-  ones you hid; skipping any seen in the last 6 hours).
+  ones you hid; skipping any seen in the last 6 hours, and for a day any whose
+  lookup couldn't tell, so the next ones get their turn).
   inberlinwohnen goes through all its ~50 pages every 12 hours
   (`sweep_every_hours`), berlinovo's list has every flat at every check, and
   charlotte1907's one page lists every offer, so anything missing there is gone. In between, inberlinwohnen's ads are looked
