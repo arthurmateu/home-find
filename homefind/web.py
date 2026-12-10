@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -638,6 +639,12 @@ class Server(ThreadingHTTPServer):
     """The UI's server, and the phone's (its listener and its tunnel) with it: they stop together."""
     daemon_threads = True
     also: list = []
+
+    def handle_error(self, request, client_address):
+        """A page that went before its answer (reloaded, closed, or a long wait for news given up on) is no error."""
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
 
     def shutdown(self):
         for other in self.also:
