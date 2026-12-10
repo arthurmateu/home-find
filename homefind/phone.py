@@ -111,9 +111,17 @@ class Tunnel:
             self.stopped.wait(wait)
 
     def stop(self) -> None:
+        """Ends the tunnel, and waits for ssh to be gone: then the server has let go of the port before homefind
+        starts again (live reload), rather than refusing the new tunnel it ("remote port forwarding failed"),
+        and no ended ssh is left behind unwaited for."""
         self.stopped.set()
-        if self.ssh and self.ssh.poll() is None:
-            self.ssh.terminate()
+        ssh = self.ssh
+        if ssh and ssh.poll() is None:
+            ssh.terminate()
+            try:
+                ssh.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                ssh.kill()
 
 
 def start(cfg: dict) -> Tunnel | None:
