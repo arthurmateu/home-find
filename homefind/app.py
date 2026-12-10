@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 import urllib.error
@@ -436,6 +437,11 @@ def _first_here(store: Store, listing, verdict) -> bool:
     return not any(r.listing.source == listing.source or r.choice for r in before)
 
 
+# A line the site's own PHP printed into the page ("Deprecated: ... in /var/www/....php on line 12"): it comes and
+# goes with their updates, and is no new flat.
+PHP_ERROR = re.compile(r"(Deprecated|Notice|Warning|Strict Standards|Fatal error|Parse error)\s*:\s")
+
+
 def run_watches(cfg, store, http, notifier, dry_run=False) -> None:
     """Page-change watch for landlords without a parser: reports lines of text
     that weren't on the page last time."""
@@ -447,7 +453,7 @@ def run_watches(cfg, store, http, notifier, dry_run=False) -> None:
         except Exception as e:  # noqa: BLE001
             log.warning("watch %s: %s", name, e)
             continue
-        lines = list(dict.fromkeys(l for l in text(page).split("\n") if len(l) >= 12))
+        lines = list(dict.fromkeys(l for l in text(page).split("\n") if len(l) >= 12 and not PHP_ERROR.match(l)))
         if dry_run:
             print(f"  ◆ watch {name}: {len(lines)} lines of text")
             continue
