@@ -327,12 +327,30 @@ def _words(s: str | None) -> set[str]:
     return {w for w in _fold(s or "").split() if len(w) >= 4 and w not in STOP and not w.isdigit()}
 
 
+PERSON = re.compile(r"\s*(herr|frau)\b", re.I)  # a landlord who's a person, as the sites name them
+
+
 def _landlord(name: str | None) -> set[str]:
     """The words a mail from them would have: a company's telling ones, a person's surname ("Herr Heinz-Dieter
     Scheid": scheid, not dieter)."""
-    if re.match(r"\s*(herr|frau)\b", name or "", re.I):
+    if PERSON.match(name or ""):
         return _words((name or "").split()[-1])
     return _words(name)
+
+
+def _surnames(sender: str) -> set[str]:
+    """The words of a mail's sender ("Name <address>") that can be a person's surname: not the first word of a
+    name of several, which is their first name ("Peter vom Pizzaladen" is no landlord called Peter), but the
+    rest of it, the part before the comma of "Surname, First name", and the address's."""
+    name, _, address = sender.partition("<")
+    if not address and "@" in name:
+        name, address = "", name
+    name = re.sub(r"^\s*(herr|frau)\s+", "", name.strip().strip('"'), flags=re.I)
+    if "," in name:
+        name = name.partition(",")[0]
+    elif len(name.split()) > 1:
+        name = name.split(None, 1)[1]
+    return _words(name) | _words(address.replace("@", " ").replace(".", " "))
 
 
 @dataclass
@@ -344,7 +362,8 @@ class Flat:
     places: list[tuple[str, str | None]] = field(default_factory=list)  # (street, house number), spelling-proof
     titles: list[str] = field(default_factory=list)    # folded
     loose: list[re.Pattern] = field(default_factory=list)  # the long ones, give or take a short word (_loose)
-    landlord: set[str] = field(default_factory=set)    # the telling words of the landlord's name
+    landlord: set[str] = field(default_factory=set)    # the telling words of the landlord's name (a company's)
+    surnames: set[str] = field(default_factory=set)    # ... or the surname of a landlord who's a person
 
     @property
     def keys(self) -> list[str]:
@@ -380,7 +399,7 @@ def _flat(rows: list[Row], on_is24: dict[str, dict] | None = None) -> Flat:
             f.titles.append(title)
             if len(title) >= TITLE_START and len(title.split()) >= 4:
                 f.loose.append(_loose(title))
-        f.landlord |= _landlord(listing.landlord)
+        (f.surnames if PERSON.match(listing.landlord or "") else f.landlord).update(_landlord(listing.landlord))
     return f
 
 
@@ -495,7 +514,8 @@ def parse(raw: bytes, mine: list[re.Pattern], thread: str | None = None) -> Mail
 THEIRS = "sent by its landlord"
 
 
-def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str]) -> tuple[int, int, list[str]]:
+def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str],
+              surnames: set[str] = frozenset()) -> tuple[int, int, list[str]]:
     """How sure it is that a mail is about `f` (MATCH or more: sure) by what it says, and by who sent it; and why,
     in words for its card."""
     for i in f.ids:
@@ -516,7 +536,7 @@ def _evidence(f: Flat, hay: str, streets: str, folded: str, sender: set[str]) ->
     else:
         if any(t.search(folded) for t in f.loose):
             points, why = points + 60, why + ["the ad's title"]
-    theirs = bool(f.landlord & sender)
+    theirs = bool(f.landlord & sender or f.surnames & surnames)
     return points, 30 * theirs, why + [THEIRS] * theirs
 
 
@@ -524,11 +544,12 @@ def match(flats: list[Flat], mail: Mail, threads: dict[str, str], automatic: boo
     """The flat a mail is about, and why it's that one; or None, and why not (empty: it names none). A machine's mail
     has to name it: its mails about different flats look alike, and Gmail puts those in one thread."""
     sender = _words(mail.sender.replace("@", " ").replace(".", " "))
+    surnames = _surnames(mail.sender)
     streets, folded = street_key(mail.hay), _fold(mail.hay)
     scored = []  # [what it says, who sent it, why, flat]
     for f in flats:
         if f.since - EARLY <= mail.at <= f.since + LATE:
-            said, by, why = _evidence(f, mail.hay, streets, folded, sender)
+            said, by, why = _evidence(f, mail.hay, streets, folded, sender, surnames)
             if said or by:
                 scored.append([said, by, why, f])
     # A title that's only the start of another one named here ("Gemütliche 2-Zimmer-Wohnung" in "Gemütliche
