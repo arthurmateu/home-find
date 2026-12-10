@@ -83,6 +83,7 @@ SAID = [
     (r"no address", "Sem endereço no anúncio"),
     (r"only (\d+) photos", r"Só \1 fotos"),
     (r"round figures", "Valores redondos no anúncio"),
+    (r"the site hasn't verified who the landlord is", "O site não verificou quem é o dono"),
     (r"ratings hidden", "Imobiliária esconde as avaliações"),
     (r"rated ([\d.]+)★", r"Imobiliária com \1★ no ImmoScout24"),
     (r"too residential\?", "Talvez bem residencial"),
