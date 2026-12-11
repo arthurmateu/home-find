@@ -39,6 +39,7 @@ CSP = ("default-src 'self'; img-src * data:; style-src 'unsafe-inline'; script-s
 STATUSES = (None, "applied", "hidden")
 STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it", "withdrawn")  # how far an application got
 PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items()}
+APPLIED_SEEN = "applied_seen"  # meta: when you last looked at the Applied tab (/api/applied-seen), on any device
 # Only for the Firefox helper, on this PC: never answered for the phone (your profile from apply.toml above all).
 WAIT_SECONDS = 25  # /api/apply-wait's longest answer: well under nginx's 60 s, on the phone's way here
 ANSWER_WAIT = 20   # how long the helper's report of a security check waits for your answer (see Handler._apply)
@@ -220,6 +221,7 @@ def payload(cfg: dict, store: Store, loop: app.Loop | None = None, applier: appl
     return {"listings": listings, "highlight": cfg["run"].get("highlight_sources") or [],
             "checks": app.status(cfg, store, loop), "build": build(),
             "mail": replies.status(store, cfg),  # reading replies: when the mailbox was last read, any problem
+            "applied_seen": store.meta_get(APPLIED_SEEN),  # the Applied tab last looked at: news since is marked new
             "apply": applier and {"switches": apply.switches(store), "problem": applier.problem(),
                                   "forms": list(apply.FORMS), "max_per_day": cfg["apply"]["max_per_day"],
                                   "waits": applier.waits(),  # the sites whose turn it isn't: ✉ Apply waits there
@@ -397,6 +399,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply(body)
         if path == "/api/todo":
             return self._todo(body)
+        if path == "/api/applied-seen":  # the Applied tab looked at, on the PC or the phone
+            with self._store() as store:
+                store.meta_set(APPLIED_SEEN, now := stamp())  # this clock's: the replies' read_at are on it
+            return self._send(200, json.dumps({"applied_seen": now}).encode(), "application/json; charset=utf-8")
         if path == "/api/is24-messages" and self.applier:  # the helper read ImmoScout24's messages
             with self._store() as store:
                 said = messenger.receive(self.cfg, store, body, self.applier.notifier)

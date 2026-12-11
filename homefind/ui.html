@@ -244,6 +244,11 @@ main { padding-top: 18px; padding-bottom: 80px; }
 .trow .state .label { font-weight: 600; }
 .trow .state .label.pro { color: var(--accent); } .trow .state .label.con { color: var(--bad); } .trow .state .label.warn { color: var(--warn); }
 .trow .state .news { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* News on a flat you applied to that you haven't seen yet (see appliedNew): on the tab, its group and its row. */
+.fresh { display: inline-block; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 1.5;
+         border-radius: 99px; padding: 0 7px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
+.trow .state .fresh { justify-self: start; margin-left: 0; }
+.titem.new { box-shadow: 0 0 0 1px var(--accent); }
 .trow .todo-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .trow .todo-acts .what { flex-basis: 100%; text-align: right; font-size: 12px; color: var(--warn); font-weight: 600; }
 .texp { padding: 0 10px 10px; }
@@ -581,6 +586,7 @@ function normalize(d) {
   d.checks ??= { sources: [], loop: null };
   d.update ??= null;  // a homefind from before it restarted itself into updates doesn't say
   d.apply ??= null;
+  d.applied_seen ??= null;  // a homefind from before the Applied tab's news marks
   if (d.apply) d.apply.switches ??= { auto: (d.apply.mode ?? "off") !== "off", fill: true, send: false };  // a homefind from before them
   for (const l of d.listings) {
     l.why ??= []; l.score ??= 0; l.band ??= "weak"; l.posted ??= l.first_seen;
@@ -681,8 +687,10 @@ function visible() {
 
 function renderTabs() {  // while searching, each tab counts what it has for the search
   const list = searched(data.listings);
+  const fresh = state.tab === "applied" ? 0 : appliedUnseen();  // news there you haven't seen (markAppliedSeen)
   $("tabs").innerHTML = TABS.map(([id, label, test]) =>
-    `<button role="tab" class="tab" aria-selected="${id === state.tab}" data-tab="${id}">${label}<span class="n">${list.filter(test).length}</span></button>`
+    `<button role="tab" class="tab" aria-selected="${id === state.tab}" data-tab="${id}">${label}<span class="n">${list.filter(test).length}</span>` +
+    `${id === "applied" && fresh ? `<span class="fresh" title="Replies on flats you applied to, since you last looked">${fresh} new</span>` : ""}</button>`
   ).join("");
 }
 
@@ -1174,6 +1182,23 @@ const TRACK_GROUPS = [
   ["waiting", "Waiting", "No news for 3 weeks, or no answer once the ad's been gone 3 days, and it closes by itself"],
   ["closed", "Closed", ""],
 ];
+// ---- news on the Applied tab: a flat with a landlord's reply homefind read since you last looked at the tab (on the
+// PC or the phone: the server keeps when, /api/applied-seen) is new. The tab counts them until you open it; their rows
+// say "New" until you leave it (appliedCut: when you'd looked before), so what came in is easy to find.
+const appliedNews = (l) => l.replies.filter((r) => answers(r) || r.kind === "unread").map((r) => r.read_at || r.at);
+const appliedNew = (l, since = data.applied_seen) => !!since && appliedNews(l).some((t) => t > since);
+let appliedCut = null, appliedTab = false, seenSending = false;
+const appliedUnseen = () => data.listings.filter((l) => isApplied(l) && appliedNew(l)).length;
+async function markAppliedSeen() {
+  if (state.tab !== "applied" || seenSending || !looking() || (data.applied_seen && !appliedUnseen())) return;
+  seenSending = true;
+  try {
+    const r = await fetch("/api/applied-seen", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (r.ok) { data.applied_seen = (await r.json()).applied_seen; renderTabs(); }
+  } catch { /* the next look tries again */ } finally { seenSending = false; }
+}
+addEventListener("focus", markAppliedSeen);
+document.addEventListener("visibilitychange", markAppliedSeen);
 const openRows = new Set();  // flats (their keys) opened into their card on the Applied tab
 const HELPED_FORMS = ["everreal", "wohnungshelden", "degewo"];  // formSite's names of the forms the helper fills in
 const todoOpen = (t, label, title) => t.link
@@ -1204,13 +1229,14 @@ function trow(l) {
   const applied = l.applied_at ? `${l.applied_by === "homefind" ? "Auto-applied" : "Applied"} ${day(l.applied_at)} (${agoDays(l.applied_at)})` : "Applied";
   const news = !latest ? "" : label === t.label ? `Their reply ${agoDays(latest.at)}` : `${label} · ${agoDays(latest.at)}`;
   const acts = t.group === "todo" ? t.todo.map((x) => todoButtons(l, x)).join("") : "";
-  return `<div class="titem ${t.group}${openRows.has(l.key) ? " open" : ""}" data-key="${esc(l.key)}">
+  const fresh = appliedNew(l, appliedCut);
+  return `<div class="titem ${t.group}${openRows.has(l.key) ? " open" : ""}${fresh ? " new" : ""}" data-key="${esc(l.key)}">
     <div class="trow" data-act="row" aria-expanded="${openRows.has(l.key)}">
       ${img}
       <div class="main"><div class="t1">${esc(l.headline)}</div>
         <div class="t2">${esc(l.title || "")}</div>
         <div class="t2">${esc(applied)} · ${esc(sites)}${gone}</div></div>
-      <div class="state"><span class="label ${t.cls}">${esc(t.label)}</span>${news ? `<span class="news" title="The latest reply">${esc(news)}</span>` : ""}</div>
+      <div class="state">${fresh ? `<span class="fresh" title="News since you last looked at this tab">New</span>` : ""}<span class="label ${t.cls}">${esc(t.label)}</span>${news ? `<span class="news" title="The latest reply">${esc(news)}</span>` : ""}</div>
       <div class="todo-acts">${acts}</div>
     </div>
     ${openRows.has(l.key) ? `<div class="texp">${card(l)}</div>` : ""}
@@ -1240,7 +1266,9 @@ function tracker(list) {
     const shut = only === "all" && shutNow.has(id) && !state.q.trim();  // one group picked: it's open
     const title = only === "all"
       ? `<button data-act="tshut" data-group="${id}" aria-expanded="${!shut}">${shut ? "▸" : "▾"} ${name}</button>` : name;
+    const fresh = rows.filter((l) => appliedNew(l, appliedCut)).length;
     return `<section class="tgroup ${id}"><h2>${title}<span class="n">${rows.length}</span>` +
+           `${fresh ? `<span class="fresh">${fresh} new</span>` : ""}` +
            `${hint && id !== "todo" ? `<span class="hint">· ${esc(hint)}</span>` : ""}</h2>` +
            `${shut ? "" : `<div class="trows">${rows.map(trow).join("")}</div>`}</section>`;
   }).join("");
@@ -1249,6 +1277,10 @@ function tracker(list) {
 // The Settings page (#settings) takes the place of the cards, the search and the filters; the tabs stay, to go back.
 const SETTINGS = "settings";
 function render() {
+  if ((state.tab === "applied") !== appliedTab) {  // came to the Applied tab: its rows say what's new since you'd looked
+    appliedTab = state.tab === "applied";
+    appliedCut = data.applied_seen;
+  }
   renderTabs();
   const settings = state.tab === SETTINGS;
   $("settings").hidden = !settings;
@@ -1276,6 +1308,7 @@ function render() {
   renderStatus();
   renderApply();
   bannerSeen();
+  markAppliedSeen();
 }
 
 // Redraws with new data without moving the page under the reader (see view).
