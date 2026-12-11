@@ -604,37 +604,21 @@ Zimmer and Warmmiete, and only explains what's particular to Berlin.
 
 ## On your phone
 
-Your own web page, with everything it does, at a private link on your phone. It's
-the live page, not a copy, so it works while your PC is on and `--loop` (or
-`--serve`) runs.
+The live web page, on your phone, while your PC is on and `--loop` (or `--serve`) runs.
+homefind itself only listens on 127.0.0.1:8765; something on the PC passes the phone's
+requests on. Here that's super-net (`~/projects/tailscale/super-net`): Caddy answers
+`http://flathunt.super` on the PC and, over Tailscale, on the phone.
 
-- **How it gets there:** homefind listens for the phone on a second port (8766, on
-  127.0.0.1 like the first), for something that passes it the phone's requests over
-  HTTPS under one of the names in `[phone] hosts` (set in `config.local.toml`):
-  - **nginx on your server:** homefind keeps an ssh tunnel open from the server back
-    to that port (`tunnel = "alt"`), started again when it drops, and nginx passes
-    `find.admou.se` into it. Set up the server once:
-
-    ```
-    scp phone-setup.sh alt: && ssh -t alt 'sudo bash phone-setup.sh'
-    ```
-
-  - **Tailscale:** `hosts = ["<pc>.<tailnet>.ts.net"]`, no tunnel, and
-    `tailscale serve --bg 8766` on the PC; the phone needs Tailscale too.
-- **Who gets in:** opening the private link leaves a cookie in the phone's browser,
-  for 400 days; without it every address there answers 404, as does a request
-  addressed to a name not in `hosts` or sent from another site. What only the
-  Firefox helper on the PC asks for is never answered there (`HELPER_ONLY` in
-  `homefind/web.py`): above all your details from `apply.toml`.
-- **✉ Apply** on the phone opens the ad in Firefox on the PC, where the helper fills
-  in the form (and sends it, with Autofill + send on); the card follows along as it
-  does on the PC. Without Autofill + send it waits there for you to send it.
-- **Pushes:** tapping one about a flat opens it on the phone page (the first name in
-  `hosts`), and its button opens the ad (or the landlord's mail). The push never has
-  the private link in it.
-- **The link:** `--phone` prints it; open it once in the phone's browser, which
-  remembers it from then on. `--phone-new-link` replaces it: the old link, and every
-  browser that opened it, stop working.
+- **What the proxy must do:** send `Host: localhost:8765` (homefind answers no other
+  name), and say where the request came from in `X-Forwarded-For` (Caddy does by itself).
+- **From another device** (an address there that isn't this PC's): what only the
+  Firefox helper asks for is never answered (`HELPER_ONLY` in `homefind/web.py`), above
+  all your details from `apply.toml`; and **✉ Apply** opens the ad in Firefox on the PC,
+  where the helper fills in the form (and sends it, with Autofill + send on). The card
+  follows along as it does on the PC.
+- **Pushes:** with `ui = "http://flathunt.super"` under `[notify]` in
+  `config.local.toml`, tapping one about a flat opens it there, and its button opens
+  the ad (or the landlord's mail).
 
 ## Commands
 
@@ -653,8 +637,6 @@ python3 -m homefind --no-push        # store + print, no notifications
 python3 -m homefind --replies        # read your mailbox for replies now (--dry-run -v: all of them, kept nowhere)
 python3 -m homefind --casa           # upload the family page now and print its private link
 python3 -m homefind --casa-new-link  # replace that link (the old one stops working) and upload
-python3 -m homefind --phone          # print the private link to the web page on your phone
-python3 -m homefind --phone-new-link # replace that link (the old one, and browsers that opened it, stop working)
 ```
 
 State (listings, verdicts, applied/hidden, replies) lives in `data/homefind.db`; delete

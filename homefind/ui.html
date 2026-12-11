@@ -746,9 +746,11 @@ function worldPx(lat, lon, z) {  // Web Mercator, as the tiles use
   const n = TILE * 2 ** z, s = Math.sin(lat * Math.PI / 180);
   return [(lon + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
 }
-const tileSrc = (z, tx, ty) => data.phone ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
+// Stadia's tiles need no key on localhost only: under another name (flathunt.super, on the PC or the phone) OpenStreetMap's.
+const stadia = ["localhost", "127.0.0.1"].includes(location.hostname);
+const tileSrc = (z, tx, ty) => !stadia ? `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
   : `https://tiles.stadiamaps.com/tiles/${darkMode.matches ? "alidade_smooth_dark" : "alidade_smooth"}/${z}/${tx}/${ty}${devicePixelRatio > 1 ? "@2x" : ""}.png`;
-const tileCredit = () => data.phone
+const tileCredit = () => !stadia
   ? `<a class="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>`
   : `<a class="credit" href="https://stadiamaps.com/attribution/" target="_blank" rel="noopener">© Stadia Maps © OpenMapTiles © OpenStreetMap</a>`;
 function miniMap(l) {

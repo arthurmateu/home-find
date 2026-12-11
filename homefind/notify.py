@@ -6,7 +6,6 @@ import html
 import logging
 from urllib.parse import quote
 
-from . import phone
 from .models import Listing
 from .rules import Verdict
 
@@ -53,7 +52,7 @@ class Notifier:
         self.ntfy_topic = str(n["ntfy_topic"]).strip()
         self.tg_token = str(n["telegram_bot_token"]).strip()
         self.tg_chat = str(n["telegram_chat_id"]).strip()
-        self.phone = phone.home(cfg)  # a push about a flat opens it there (phone.py), when that's set up
+        self.ui = str(n.get("ui") or "").strip().rstrip("/")  # a push about a flat opens it there, when that's set
 
     @property
     def configured(self) -> bool:
@@ -77,16 +76,16 @@ class Notifier:
 
     def push(self, title: str, body: str, url: str, image: str | None = None, warn: bool = False,
              key: str | None = None, label: str = "Open ad") -> bool:
-        """`key`: the flat it's about. With the phone page set up, tapping the push opens the flat there, and
-        a button (`label`) opens `url`; otherwise tapping it opens `url`."""
+        """`key`: the flat it's about. With [notify] ui set, tapping the push opens the flat in the web UI there,
+        and a button (`label`) opens `url`; otherwise tapping it opens `url`."""
         if not self.enabled or not self.configured:
             return False
         sent = False
         if self.ntfy_topic:
             payload = {"topic": self.ntfy_topic, "title": title, "message": body, "click": url,
                        "tags": ["warning" if warn else "house"], "priority": 3 if warn else 4}
-            if self.phone and key:  # the topic isn't secret: the page's address is fine in it, the private link never
-                payload["click"] = f"{self.phone}/#flat={quote(key, safe='')}"
+            if self.ui and key:  # the topic isn't secret: only a name your own devices can reach goes in it
+                payload["click"] = f"{self.ui}/#flat={quote(key, safe='')}"
                 payload["actions"] = [{"action": "view", "label": label, "url": url}]
             if image and image.startswith("https://") and "%" not in image:
                 payload["attach"] = image

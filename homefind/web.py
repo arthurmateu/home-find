@@ -1,7 +1,8 @@
 """Local web UI at http://localhost:<web_port>: browse listings, flip through
 photos, apply (apply.py), mark the ones you applied to or hide them. A flat on
 several sites gets one card (see flats). Runs inside --loop (or --serve) on
-127.0.0.1 only; with [phone] set up, on a second port too, for your phone (phone.py).
+127.0.0.1 only. Other devices (your phone) reach it through a reverse proxy on this PC that passes their
+address in X-Forwarded-For (super-net's Caddy, over Tailscale): see Handler.phone.
 """
 
 from __future__ import annotations
@@ -20,12 +21,11 @@ import time
 import webbrowser
 from collections import defaultdict
 from datetime import datetime, timedelta
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import app, apply, area, asks, avoid, geo, keep, messenger, net, phone, replies, translate, update
+from . import app, apply, area, asks, avoid, geo, keep, messenger, net, replies, translate, update
 from .notify import headline
 from .rating import band, boost, info, rate
 from .rules import street_key, tier
@@ -40,10 +40,10 @@ STATUSES = (None, "applied", "hidden")
 STAGES = (None, "replied", "invited", "viewing", "turned_down", "got_it", "withdrawn")  # how far an application got
 PHOTO_EXTENSIONS = {extension: kind for kind, extension in net.PHOTO_TYPES.items()}
 APPLIED_SEEN = "applied_seen"  # meta: when you last looked at the Applied tab (/api/applied-seen), on any device
-# Only for the Firefox helper, on this PC: never answered for the phone (your profile from apply.toml above all).
-WAIT_SECONDS = 25  # /api/apply-wait's longest answer: well under nginx's 60 s, on the phone's way here
+WAIT_SECONDS = 25  # /api/apply-wait's longest answer: well under a proxy's usual 60 s, on the phone's way here
 ANSWER_WAIT = 20   # how long the helper's report of a security check waits for your answer (see Handler._apply)
 PAUSE_MS = 3000    # /api/apply-pause's longest
+# Only for the Firefox helper, on this PC: never answered for another device (your profile from apply.toml above all).
 HELPER_ONLY = {"/homefind.user.js", "/api/apply-profile", "/api/is24-sync", "/api/apply-hello",
                "/api/apply-report", "/api/is24-messages", "/api/apply-pause"}
 # A flat on several sites: its card shows and opens the first of these sites' ads that's online. berlinovo's own
@@ -243,7 +243,6 @@ class Handler(BaseHTTPRequestHandler):
     casa = None                   # casa.Publisher: told when something the family page shows changes
     keeper = None                 # keep.Keeper: told when you may have applied to a flat
     updater: update.Updater | None = None
-    phone = False                 # PhoneHandler: the phone's requests, through the tunnel
 
     def log_message(self, fmt, *args):
         log.debug("web: " + fmt, *args)
@@ -257,8 +256,15 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
         return host in ("localhost", "127.0.0.1", "::1")
 
+    @property
+    def phone(self) -> bool:
+        """From another device (your phone): a reverse proxy on this PC passed it on, saying from where. The port is
+        only open on 127.0.0.1, so whatever sent the header runs here; the proxy's own entry is the last one."""
+        sent = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip().strip("[]")
+        return bool(sent) and sent not in ("127.0.0.1", "::1", "localhost")
+
     def _allowed(self, path: str) -> bool:
-        return self._local()
+        return self._local() and not (path in HELPER_ONLY and self.phone)
 
     def _send(self, code: int, body: bytes = b"", ctype: str = "text/plain; charset=utf-8", headers=None):
         self.send_response(code)
@@ -608,63 +614,14 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204)
 
 
-class PhoneHandler(Handler):
-    """The same UI for your phone (phone.py), on its own port: only for requests addressed to one of [phone]
-    hosts, from a browser that opened the private link; never what's in HELPER_ONLY."""
-    phone = True
-
-    def _host(self) -> str | None:
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
-        return host if host in phone.hosts(self.cfg) else None
-
-    def _allowed(self, path: str) -> bool:
-        host = self._host()
-        if not host or path in HELPER_ONLY:
-            return False
-        origin = self.headers.get("Origin")
-        if origin and origin != f"https://{host}":  # a fetch from some other page
-            return False
-        given = SimpleCookie(self.headers.get("Cookie") or "").get(phone.COOKIE)
-        with self._store() as store:
-            return phone.is_token(store, given and given.value)
-
-    def _refuse(self):
-        self._send(404, b"not found")  # says nothing of what's here
-
-    def do_GET(self):
-        # The private link (/<token>): leaves the cookie, and goes on to the page.
-        token = urlsplit(self.path).path[1:]
-        with self._store() as store:
-            if "/" not in token and self._host() and phone.is_token(store, token):
-                return self._send(303, headers={"Location": "/", "Set-Cookie": phone.cookie(store),
-                                                "Referrer-Policy": "no-referrer"})
-        super().do_GET()
-
-
 class Server(ThreadingHTTPServer):
-    """The UI's server, and the phone's (its listener and its tunnel) with it: they stop together."""
     daemon_threads = True
-    also: list = []
 
     def handle_error(self, request, client_address):
         """A page that went before its answer (reloaded, closed, or a long wait for news given up on) is no error."""
         if isinstance(sys.exc_info()[1], ConnectionError):
             return
         super().handle_error(request, client_address)
-
-    def shutdown(self):
-        for other in self.also:
-            if isinstance(other, ThreadingHTTPServer):
-                other.shutdown()
-        super().shutdown()
-
-    def server_close(self):
-        for other in self.also:
-            if isinstance(other, phone.Tunnel):
-                other.stop()
-            elif isinstance(other, ThreadingHTTPServer):
-                other.server_close()
-        super().server_close()
 
 
 def url(cfg: dict) -> str:
@@ -679,17 +636,7 @@ def serve(cfg: dict, loop: app.Loop | None = None, applier: apply.Applier | None
     Handler.cfg, Handler.loop, Handler.applier, Handler.casa, Handler.updater = cfg, loop, applier, casa, updater
     Handler.keeper = keeper
     server = Server(("127.0.0.1", int(cfg["run"]["web_port"])), Handler)
-    server.also = []
     threading.Thread(target=server.serve_forever, name="web", daemon=True).start()
-    if phone.enabled(cfg):
-        try:
-            mobile = Server(("127.0.0.1", int(cfg["phone"]["port"])), PhoneHandler)
-        except OSError as e:
-            log.warning("phone: not started (port %s: %s)", cfg["phone"]["port"], e.strerror)
-            return server
-        threading.Thread(target=mobile.serve_forever, name="web-phone", daemon=True).start()
-        server.also = [mobile, *filter(None, [phone.start(cfg)])]
-        log.info("phone: %s (--phone prints the private link)", phone.home(cfg))
     return server
 
 

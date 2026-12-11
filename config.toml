@@ -102,6 +102,9 @@ ntfy_topic = ""
 # belongs in config.local.toml too.
 telegram_bot_token = ""
 telegram_chat_id = ""
+# The web UI as your phone reaches it (see the README, "On your phone"): tapping a push about a flat
+# opens it there. Also in config.local.toml:  ui = "http://flathunt.super"
+ui = ""
 
 [apply]
 # ✉ Apply on ImmoScout24 and Immowelt cards, and the Full auto / Autofill / Autofill + send
@@ -133,14 +136,6 @@ push = true                  # a new reply (not an automatic one) is pushed to y
 host = "alt"                            # ssh host, as in ~/.ssh/config
 remote_dir = "/var/www/casa.admou.se"   # folder nginx serves
 url = "https://casa.admou.se"
-
-[phone]
-# Your own web UI on your phone, at a private link (see the README, "On your phone"). Set in
-# config.local.toml, as it's about how your machines reach each other:
-#   hosts = ["find.admou.se"]   # the names it's reached under, over HTTPS; the first goes in pushes
-#   tunnel = "alt"              # keep an ssh tunnel open to this server, for its nginx (phone-setup.sh)
-# With Tailscale instead: hosts = ["<pc>.<tailnet>.ts.net"], no tunnel, and `tailscale serve --bg 8766`.
-port = 8766                      # homefind listens for the phone on 127.0.0.1:8766
 
 # every_minutes = how often --loop checks each source (kept hourly to stay well
 # clear of rate limits, except ImmoScout). A source that gets blocked pauses itself

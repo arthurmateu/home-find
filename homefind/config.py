@@ -55,6 +55,7 @@ DEFAULTS: dict = {
     "notify": {
         "ntfy_server": "https://ntfy.sh",
         "ntfy_topic": "",  # set it in config.local.toml: whoever knows it can read your pushes
+        "ui": "",  # the web UI as your phone reaches it (http://flathunt.super): a push about a flat opens it there
         "telegram_bot_token": "",  # that one too
         "telegram_chat_id": "",
     },
@@ -127,12 +128,6 @@ DEFAULTS: dict = {
         "url": "",            # where that folder is on the web
         "every_minutes": 15,  # how often it's rebuilt and uploaded while homefind runs
         "max_photos": 6,      # per flat
-    },
-    # Your own UI on your phone (see phone.py); off until hosts names one.
-    "phone": {
-        "hosts": [],          # the names it's reached under, over HTTPS: the first one goes in pushes
-        "tunnel": "",         # ssh host to keep an ssh -R tunnel open to, for its nginx; "" = none
-        "port": 8766,         # homefind listens for it on 127.0.0.1 (and the tunnel's server end, too)
     },
 }
 
