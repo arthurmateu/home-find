@@ -218,6 +218,22 @@
   // the phone) Firefox makes a timer wait a second or more, so there homefind keeps the time.
   const pause = (ms) => document.hidden ? call("GET", `/api/apply-pause?ms=${Math.round(ms)}`, null, ms + 5000).catch(() => sleep(ms))
                                         : sleep(ms);
+  // `tick` every `ms` until it says it's done (true), timed like `pause` and not by setInterval: in the ad's tab
+  // behind homefind's, while you answer a security check there, Firefox held the interval back for many seconds, so
+  // your answer waited at homefind for the helper to ask again, and then for it to see the message sent. A wait
+  // that started in sight ends as the tab goes out of sight.
+  async function every(ms, tick) {
+    for (;;) {
+      try {
+        if (await tick()) return;
+      } catch { /* the next one, as with setInterval */ }
+      await (document.hidden ? pause(ms) : new Promise((done) => {
+        const go = () => { clearTimeout(timer); document.removeEventListener("visibilitychange", go); done(); };
+        const timer = setTimeout(go, ms);
+        document.addEventListener("visibilitychange", go);
+      }));
+    }
+  }
   // How long a security check's report waits at homefind for your answer, which comes back the moment you give it.
   const ANSWER_WAIT = 20;
   // Only one tab's report waits there at a time (Firefox gives all the tabs 6 connections to homefind between them):
@@ -797,8 +813,9 @@
   function watchWall(there) {
     let last = "", sent = 0, looked = 0;
     const started = Date.now();
-    const tick = () => {
-      if (there() || !botCheck() || Date.now() - started > 30 * 60 * 1000) return clearInterval(timer);
+    // A new puzzle goes to homefind within a second (your picks come back at once).
+    every(1000, () => {
+      if (there() || !botCheck() || Date.now() - started > 30 * 60 * 1000) return true;
       relayWall();
       // Going through the whole page is slow: every few seconds is enough (and leaves a tab out of sight its time).
       if (sent >= 8 || Date.now() - looked < 5000) return;
@@ -810,9 +827,7 @@
       last = sig;
       sent++;
       report("wall", { url: location.href, wall });
-    };
-    const timer = setInterval(tick, 1000);  // a new puzzle goes to homefind within a second (your picks come back at once)
-    tick();
+    });
   }
   // ImmoScout24's AWS WAF puzzle ("Die Taschen auswählen"): its 3×3 pictures are one canvas in <awswaf-captcha>'s
   // shadow root, with a checkbox button ("Bild 1"…) over each tile and "Bestätigen" under them. The canvas goes to
@@ -898,7 +913,7 @@
     const press = sendName(button);
     const before = new Set(sentTexts());
     let start = Date.now(), checked = false, goneSince = null;
-    const timer = setInterval(() => {
+    every(500, () => {
       const confirmed = sentTexts().some((t) => !before.has(t));
       if (!confirmed && securityCheck()) {
         if (!checked) {
@@ -916,7 +931,6 @@
       goneSince = !formUp() && !complaints ? goneSince ?? Date.now() : null;
       const sent = confirmed || (goneSince !== null && Date.now() - goneSince >= 3000);
       if (!sent && Date.now() - start < (complaints ? 3000 : 20000)) return;
-      clearInterval(timer);
       watching = false;
       if (sent) {
         say(by === "homefind" ? "✓ Sent by homefind." : "✓ Sent. homefind has it on Applied now.", "ok");
@@ -929,7 +943,8 @@
         say(note, "wait");
         tell("ready", note);
       }
-    }, 500);
+      return true;
+    });
   }
   // The form is still there: its message box, or (without one) its fields.
   const formUp = () => {
