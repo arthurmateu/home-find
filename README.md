@@ -227,9 +227,10 @@ start (saved halfway through an edit, say) tries again every half minute.
   - **Viewings**: booked ones.
   - **Waiting**: no answer yet, replied, or invited.
   - **Closed** (folded away; click to open): turned down, got it, not interested
-    any more, and ones that closed by themselves: no answer once the ad's been
-    offline 3 days, or 3 weeks without news (`GONE_DAYS` and `QUIET_DAYS` in
-    `homefind/ui.html`). A reply that comes later opens it again.
+    any more, and ones that closed by themselves: no news a day after the ad
+    went offline, or 5 days without news (`GONE_DAYS` and `QUIET_DAYS` in
+    `homefind/ui.html`); an invitation or a booked viewing waits a week after it
+    instead. A reply that comes later opens it again.
 - **How far it got:** a dropdown next to ✓ Applied on the card of a flat you
   applied to: no answer yet, Replied, Invited to a viewing, Viewing booked,
   Turned down, Got it, or Not interested any more. It goes for the flat on every

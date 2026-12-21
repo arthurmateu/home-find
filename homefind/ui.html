@@ -1096,8 +1096,8 @@ function card(l) {
 // To dos: a form a landlord's mail asks you to fill in (or something else a person asked for), until a mail says it
 // came through, the application moves on, you tick it off or answer them on ImmoScout24 (l.wrote), or it's been
 // TODO_DAYS; and a viewing to pick a time for, once invited, until you answer, its time is past, or TODO_DAYS.
-const QUIET_DAYS = 21;  // this long without news, an application closes by itself (a reply opens it again)
-const GONE_DAYS = 3;    // ... and one with no answer, once its ad has been offline this long
+const QUIET_DAYS = 5;   // this long without news, an application closes by itself (a reply opens it again)
+const GONE_DAYS = 1;    // ... and this long after its ad went offline with no news since: they've picked someone
 const TODO_DAYS = 3;    // a to-do this old you've seen to (or let go): the flat goes on to Waiting
 const VIEWING_DAYS = 7; // a viewing (or invitation) this long after it, without news: you didn't get it
 const MOVED_ON = ["invited", "viewing", "turned_down", "got_it", "withdrawn"];  // past filling in forms
@@ -1150,16 +1150,19 @@ function track(l) {
   const stageAt = setBy ? setBy.at : l.stage_at;  // else you set it
   const last = [applied, stageAt, ...news.map((r) => r.at)].filter(Boolean).sort().at(-1);
   const quiet = daysSince(last) >= QUIET_DAYS;
-  const goneLong = l.gone && daysSince(l.gone_at) >= GONE_DAYS;
+  const goneLong = l.gone && daysSince(l.gone_at) >= GONE_DAYS && !(last > l.gone_at);
   const s = l.stage;
+  const answered = s || news.length;
+  const early = !s || s === "replied";  // not invited yet (an invitation or a viewing goes by VIEWING_DAYS below)
   if (s === "got_it") return { group: "closed", label: "🎉 Got it", cls: "pro", at: stageAt || last };
   if (s === "turned_down") return { group: "closed", label: "✗ Turned down", cls: "con", at: stageAt || last };
   if (s === "withdrawn") return { group: "closed", label: "Not interested any more", cls: "", at: stageAt || last };
-  if (!s && !news.length && (goneLong || quiet)) {
-    return goneLong ? { group: "closed", label: "No answer · ad gone", cls: "", at: plusDays(l.gone_at, GONE_DAYS) }
-                    : { group: "closed", label: `No answer in ${QUIET_DAYS / 7} weeks`, cls: "", at: plusDays(applied, QUIET_DAYS) };
+  if (early && goneLong) {
+    return { group: "closed", label: answered ? "Ad gone · no news since" : "No answer · ad gone", cls: "", at: plusDays(l.gone_at, GONE_DAYS) };
   }
-  if (quiet) return { group: "closed", label: "Went quiet", cls: "", at: plusDays(last, QUIET_DAYS) };
+  if (early && quiet) {
+    return { group: "closed", label: answered ? "Went quiet" : `No answer in ${QUIET_DAYS} days`, cls: "", at: plusDays(last, QUIET_DAYS) };
+  }
   // A viewing (booked, or one they invited you to, or another time you asked for) a week behind you with no news
   // since: not this one.
   const again = askedAgain(l);
@@ -1181,7 +1184,7 @@ function track(l) {
 const TRACK_GROUPS = [
   ["todo", "To do", "Something for you to do"],
   ["viewing", "Viewings", "A week after the viewing with no news, it closes by itself"],
-  ["waiting", "Waiting", "No news for 3 weeks, or no answer once the ad's been gone 3 days, and it closes by itself"],
+  ["waiting", "Waiting", "No news for 5 days, or none a day after the ad went offline, and it closes by itself"],
   ["closed", "Closed", ""],
 ];
 // ---- news on the Applied tab: a flat with a landlord's reply homefind read since you last looked at the tab (on the

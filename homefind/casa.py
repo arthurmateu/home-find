@@ -34,7 +34,7 @@ MAP_PICTURE = "map.webp"  # in data/casa/: a picture of the area, under Como ler
 PIN_GRID = (0.003, 0.005)  # map pins are rounded to this, in degrees of latitude and longitude: about 330 m
 # Booked viewings, ones gone to, invitations, then ones you asked to move: their own section, on top of the page (casa.html)
 UP_TOP = {"viewing": 0, "went": 1, "invited": 2, "again": 3}
-QUIET_DAYS, GONE_DAYS, VIEWING_DAYS = 21, 3, 7  # as ui.html's: when an application closes by itself (see where)
+QUIET_DAYS, GONE_DAYS, VIEWING_DAYS = 5, 1, 7  # as ui.html's: when an application closes by itself (see where)
 
 # What rating.py and rules.py write (the start of it), in the page's words; None: known, but not for the page.
 # Whatever isn't here stays off the page, so a street, a station or a link in the English can't get onto it.
@@ -249,7 +249,7 @@ def where(flat: list[Row], state: dict, said: list[dict], on: dict) -> str | Non
     """Where the application stands, as your Applied tab works it out (ui.html's track(): keep the two alike).
     Its stage, or: "went" (its viewing's time is past), "again" (you asked for another time), or closed by itself:
     "no_answer" (none in QUIET_DAYS, or GONE_DAYS after the ad went), "quiet" (no news in QUIET_DAYS since the
-    last), "after_viewing", "after_invite" or "no_new_time" (VIEWING_DAYS on with no news). `state` is
+    last, or GONE_DAYS after the ad went with none since it did; before an invitation), "after_viewing", "after_invite" or "no_new_time" (VIEWING_DAYS on with no news). `state` is
     web._state's, `said` replies.for_flat's, `on` web._on_is24's."""
     s = state["stage"]
     if s in ("got_it", "turned_down", "withdrawn"):
@@ -260,10 +260,9 @@ def where(flat: list[Row], state: dict, said: list[dict], on: dict) -> str | Non
     stage_at = set_by["at"] if set_by else state["stage_at"]
     last = max(filter(None, [applied, stage_at, *(r["at"] for r in news)]), default=None)
     quiet = _days(last) >= QUIET_DAYS
-    if not s and not news and ((state["gone"] and _days(state["gone_at"]) >= GONE_DAYS) or quiet):
-        return "no_answer"
-    if quiet:
-        return "quiet"
+    gone = state["gone"] and _days(state["gone_at"]) >= GONE_DAYS and not (last and last > state["gone_at"])
+    if s in (None, "", "replied") and (gone or quiet):  # an invitation or a viewing goes by VIEWING_DAYS below
+        return "quiet" if s or news else "no_answer"
     again = on["viewing_state"] == "RESCHEDULE" and s in ("invited", "viewing")
     seen = max(filter(None, [last, on["viewing_on"], again and on["wrote"]]), default=None)
     if s in ("viewing", "invited") and _days(seen) >= VIEWING_DAYS:
